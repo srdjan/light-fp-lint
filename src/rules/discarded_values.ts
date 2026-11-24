@@ -11,9 +11,12 @@ const FUNCTION_SCOPES = new Set([
 ]);
 
 type UnitDeclaration = Readonly<{
-  declaration: Deno.lint.FunctionDeclaration;
-  owner: Deno.lint.BlockStatement | Deno.lint.Program;
+  id: Deno.lint.Identifier;
+  owner: Deno.lint.Node;
+  awaited: boolean;
 }>;
+
+type UnitUse = Deno.lint.CallExpression | Deno.lint.AwaitExpression;
 
 const occurrenceName = (node: SyntaxNode): string | undefined => {
   const nodeType: string = node.type;
@@ -79,32 +82,67 @@ const bodyHasValuedReturn = (body: Deno.lint.BlockStatement): boolean => {
   return visit(body);
 };
 
+// The type argument of `Promise<T>`: `T` is what an async helper resolves to.
+const promiseResult = (
+  returnType: Deno.lint.TypeNode | undefined,
+): string | undefined => {
+  if (returnType?.type !== "TSTypeReference") return undefined;
+  const name = returnType.typeName;
+  const args = returnType.typeArguments?.params;
+  return name.type === "Identifier" && name.name === "Promise" &&
+      args?.length === 1
+    ? args[0]?.type
+    : undefined;
+};
+
 const unitDeclaration = (
   node: Deno.lint.FunctionDeclaration,
   sourceCode: Deno.lint.SourceCode,
 ): UnitDeclaration | undefined => {
   const body: Deno.lint.BlockStatement | null | undefined = node.body;
   if (
-    body === null || body === undefined || node.declare || node.async ||
+    body === null || body === undefined || node.declare ||
     node.generator || node.id === null
   ) {
     return undefined;
   }
-  const returnType = node.returnType?.typeAnnotation.type;
-  if (returnType === "TSVoidKeyword") {
+  const returnType = node.returnType?.typeAnnotation;
+  const result = node.async ? promiseResult(returnType) : returnType?.type;
+  if (result === "TSVoidKeyword") {
     if (bodyHasValuedReturn(body)) return undefined;
-  } else if (returnType !== "TSUndefinedKeyword") {
+  } else if (result !== "TSUndefinedKeyword") {
     return undefined;
   }
   const owner = functionBodyOwner(node, sourceCode) ?? moduleOwner(node);
-  return owner === undefined ? undefined : { declaration: node, owner };
+  return owner === undefined
+    ? undefined
+    : { id: node.id, owner, awaited: node.async };
 };
 
+// A parameter typed `(...) => undefined` is a unit helper owned by its
+// function. Only an inline function type qualifies; an alias is not resolved.
+const unitParameters = (
+  fn:
+    | Deno.lint.FunctionDeclaration
+    | Deno.lint.FunctionExpression
+    | Deno.lint.ArrowFunctionExpression,
+): readonly UnitDeclaration[] =>
+  fn.params.flatMap((param) => {
+    if (param.type !== "Identifier" || param.optional) return [];
+    const declared = param.typeAnnotation?.typeAnnotation;
+    return declared?.type === "TSFunctionType" &&
+        declared.returnType?.typeAnnotation.type === "TSUndefinedKeyword"
+      ? [{ id: param, owner: fn, awaited: false }]
+      : [];
+  });
+
+// A sync helper is used by its call. An async helper is used by the `await`
+// of its call, so a call that nobody awaits is not a use.
 const directUnitCall = (
   occurrence: SyntaxNode,
-  owner: Deno.lint.BlockStatement | Deno.lint.Program,
+  candidate: UnitDeclaration,
   sourceCode: Deno.lint.SourceCode,
-): Deno.lint.CallExpression | undefined => {
+): UnitUse | undefined => {
   if (occurrence.type !== "Identifier") return undefined;
   const call = occurrence.parent;
   if (
@@ -113,13 +151,17 @@ const directUnitCall = (
   ) {
     return undefined;
   }
-  return sourceCode.getAncestors(occurrence).includes(owner) ? call : undefined;
+  if (!sourceCode.getAncestors(occurrence).includes(candidate.owner)) {
+    return undefined;
+  }
+  if (!candidate.awaited) return call;
+  return call.parent.type === "AwaitExpression" ? call.parent : undefined;
 };
 
 const allowedUnitCalls = (
   ast: Deno.lint.Program,
   sourceCode: Deno.lint.SourceCode,
-): ReadonlySet<Deno.lint.CallExpression> => {
+): ReadonlySet<UnitUse> => {
   const declarations: UnitDeclaration[] = [];
   const occurrences = new Map<string, SyntaxNode[]>();
   const visited = new Set<SyntaxNode>();
@@ -146,6 +188,13 @@ const allowedUnitCalls = (
       const candidate = unitDeclaration(value, sourceCode);
       if (candidate !== undefined) declarations.push(candidate);
     }
+    if (
+      value.type === "FunctionDeclaration" ||
+      value.type === "FunctionExpression" ||
+      value.type === "ArrowFunctionExpression"
+    ) {
+      declarations.push(...unitParameters(value));
+    }
 
     for (const child of childValuesOf(value)) visit(child);
   };
@@ -153,15 +202,14 @@ const allowedUnitCalls = (
   visit(ast);
   if (hasDynamicScope) return new Set();
 
-  const allowed = new Set<Deno.lint.CallExpression>();
+  const allowed = new Set<UnitUse>();
   for (const candidate of declarations) {
-    const id = candidate.declaration.id;
-    if (id === null) continue;
-    const calls: Deno.lint.CallExpression[] = [];
+    const id = candidate.id;
+    const calls: UnitUse[] = [];
     let valid = true;
     for (const occurrence of occurrences.get(id.name) ?? []) {
       if (occurrence === id) continue;
-      const call = directUnitCall(occurrence, candidate.owner, sourceCode);
+      const call = directUnitCall(occurrence, candidate, sourceCode);
       if (call === undefined) {
         valid = false;
         break;
@@ -177,13 +225,14 @@ const allowedUnitCalls = (
 
 const isAllowedStatementExpression = (
   node: Deno.lint.Node,
-  unitCalls: ReadonlySet<Deno.lint.CallExpression>,
+  unitCalls: ReadonlySet<UnitUse>,
 ): boolean =>
   node.type === "AssignmentExpression" ||
   node.type === "UpdateExpression" ||
   node.type === "YieldExpression" ||
-  (node.type === "CallExpression" &&
-    (node.callee.type === "Super" || unitCalls.has(node)));
+  ((node.type === "CallExpression" || node.type === "AwaitExpression") &&
+    unitCalls.has(node)) ||
+  (node.type === "CallExpression" && node.callee.type === "Super");
 
 const isDirective = (
   node: Deno.lint.ExpressionStatement,

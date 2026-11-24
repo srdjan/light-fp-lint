@@ -237,13 +237,15 @@ if (!valid) return err({ _tag: "Invalid", reason: reason }); // fine
 Every expression statement inside a function must be a state transition such as
 an assignment, update, or generator `yield`, or a direct call to a same-file
 helper whose return contract is proven unit: exactly `undefined`, or an explicit
-`void` whose own body never returns a value. Values produced by other calls,
-construction, logical and conditional expressions, optional chains, sequences,
-and tagged templates cannot be silently discarded. This is the
-unhandled-`Result` check. Asking "is this a `Result`?" needs type information
-the linter does not have; asking "is a value being thrown away?" does not. It
-catches ignored `Result` values, floating promises, and fire-and-forget effects
-at once.
+`void` whose own body never returns a value. A direct `await` of a same-file
+async helper declared `Promise<undefined>`, or `Promise<void>` with no valued
+return, and a direct call of a parameter typed `(...) => undefined`, qualify
+under the same rules. Values produced by other calls, construction, logical and
+conditional expressions, optional chains, sequences, and tagged templates cannot
+be silently discarded. This is the unhandled-`Result` check. Asking "is this a
+`Result`?" needs type information the linter does not have; asking "is a value
+being thrown away?" does not. It catches ignored `Result` values, floating
+promises, and fire-and-forget effects at once.
 
 ```ts
 validateUser(input); // reported
@@ -259,11 +261,19 @@ apart from its declaration identifier, every same-named occurrence in the file
 is one of its direct calls, so a helper that escapes as a value or through an
 export specifier stays reported. An explicit `void` qualifies only when the
 helper's own body contains no valued `return`, so a forwarded `Result` or
-`Promise` through `void` stays reported. `eval` or `with` disables the allowance
-for the file. Aliases of `undefined`, async functions, wrappers, member calls,
-and native mutation such as `values.push(x)` remain reported. A unit return
-contract says only that no meaningful result was discarded; the helper can still
-mutate borrowed input, so the rule does not call it pure or locally owned.
+`Promise` through `void` stays reported. An async helper qualifies only when
+every same-named occurrence is a direct `await` of its call, so a call that
+nobody awaits stays reported; an async arrow `const` and a helper without a
+`Promise<undefined>` or `Promise<void>` annotation also stay reported. A
+parameter qualifies when its annotation is an inline function type that returns
+exactly `undefined`, it is not optional, and every other same-named occurrence
+in the file is a direct call inside its function, so `=> void`, `=> unknown`,
+`cb?.()`, a reassignment, or a name that another scope reuses stays reported; an
+alias of a function type is not resolved. `eval` or `with` disables the
+allowance for the file. Aliases of `undefined`, wrappers, member calls, and
+native mutation such as `values.push(x)` remain reported. A unit return contract
+says only that no meaningful result was discarded; the helper can still mutate
+borrowed input, so the rule does not call it pure or locally owned.
 
 ### `light-fp/readonly-data`
 
@@ -780,14 +790,16 @@ These limits are measured against the current implementation:
   every `new` in a domain file. In a prelude file, `pure-module` reports
   construction at module scope, and construction inside a function is allowed.
 - **`no-discarded-values` reports every non-transition expression statement in a
-  function, except a proven nested unit call.** That call targets a concrete
-  nested function whose return contract is proven unit: exactly `undefined`, or
-  an explicit `void` whose own body never returns a value; apart from the
+  function, except a proven unit call.** That call targets a concrete same-file
+  function whose return contract is proven unit: exactly `undefined`, or an
+  explicit `void` whose own body never returns a value; apart from the
   declaration identifier, every same-named occurrence must be a direct call
-  inside its owning function body. Assignments, updates, generator `yield`,
-  directive prologues, and required `super()` calls are also allowed. Other
-  calls, awaits, construction, literals, binary expressions, sequences, and
-  `void expr` are reported.
+  inside its owning scope. An async helper declared `Promise<undefined>` or
+  `Promise<void>` counts when each occurrence is a direct `await` of its call,
+  and a parameter typed `(...) => undefined` counts under the same occurrence
+  rule. Assignments, updates, generator `yield`, directive prologues, and
+  required `super()` calls are also allowed. Other calls, awaits, construction,
+  literals, binary expressions, sequences, and `void expr` are reported.
 - **Readonly coverage is declaration-scoped.** Parameter and return annotations
   outside a type alias or interface are silent. The mutable collection list is
   `Array`, `Map`, and `Set`; it does not include every mutable library type.

@@ -328,6 +328,171 @@ function unit(): void { }`,
   }
 });
 
+for (
+  const testCase of [
+    {
+      name: "an awaited nested async helper declared Promise<undefined>",
+      source: `async function outer(): Promise<undefined> {
+  async function unit(): Promise<undefined> { return undefined; }
+  await unit();
+  return undefined;
+}`,
+    },
+    {
+      name: "an awaited module-level async helper declared Promise<undefined>",
+      source: `async function unit(): Promise<undefined> { return undefined; }
+async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited exported async helper declared Promise<void>",
+      source: `export async function unit(): Promise<void> { return; }
+export async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited nested async helper declared Promise<void>",
+      source: `async function outer(): Promise<undefined> {
+  async function unit(): Promise<void> { }
+  await unit();
+  return undefined;
+}`,
+    },
+    {
+      name: "a direct call of a parameter typed to return undefined",
+      source: `function outer(emit: (x: number) => undefined): undefined {
+  emit(1);
+  return undefined;
+}`,
+    },
+    {
+      name: "a direct call of an arrow parameter typed to return undefined",
+      source: `const outer = (emit: (x: number) => undefined): undefined => {
+  emit(1);
+  return undefined;
+};`,
+    },
+  ] as const
+) {
+  Deno.test(`no-discarded-values: ${testCase.name} has no result to discard`, () => {
+    assertRuleCount("light-fp/no-discarded-values", testCase.source, 0);
+  });
+}
+
+for (
+  const testCase of [
+    {
+      name: "an awaited async helper declared Promise<number>",
+      source: `async function unit(): Promise<number> { return 1; }
+async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited async helper with no return annotation",
+      source: `async function unit() { return undefined; }
+async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited Promise<void> helper returning a value",
+      source: `async function produce(): Promise<void> { return; }
+async function unit(): Promise<void> { return produce(); }
+async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited async arrow const",
+      source: `const unit = async (): Promise<undefined> => undefined;
+async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited async helper that also escapes as a value",
+      source: `async function unit(): Promise<undefined> { return undefined; }
+export const alias = unit;
+async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited async helper that a nested scope shadows",
+      source: `async function unit(): Promise<undefined> { return undefined; }
+async function outer(unit: () => Promise<undefined>): Promise<undefined> {
+  await unit();
+  return undefined;
+}`,
+    },
+    {
+      name: "a non-async helper declared Promise<undefined>",
+      source:
+        `function unit(): Promise<undefined> { return Promise.resolve(undefined); }
+async function outer(): Promise<undefined> { await unit(); return undefined; }`,
+    },
+    {
+      name: "an awaited optional call of an async helper",
+      source: `async function unit(): Promise<undefined> { return undefined; }
+async function outer(): Promise<undefined> { await unit?.(); return undefined; }`,
+    },
+    {
+      name: "a parameter typed to return void",
+      source: `function outer(emit: (x: number) => void): undefined {
+  emit(1);
+  return undefined;
+}`,
+    },
+    {
+      name: "a parameter typed to return unknown",
+      source: `function outer(emit: (x: number) => unknown): undefined {
+  emit(1);
+  return undefined;
+}`,
+    },
+    {
+      name: "an optional call of a parameter typed to return undefined",
+      source: `function outer(emit: (x: number) => undefined): undefined {
+  emit?.(1);
+  return undefined;
+}`,
+    },
+    {
+      name: "a member call of a field typed to return undefined",
+      source: `type Ports = { readonly cb: () => undefined };
+function outer(ports: Ports): undefined {
+  ports.cb();
+  return undefined;
+}`,
+    },
+    {
+      name: "a parameter call whose name a nested scope shadows",
+      source: `function outer(emit: () => undefined, flag: boolean): undefined {
+  if (flag) { const emit = (): number => 1; return emit(); }
+  emit();
+  return undefined;
+}`,
+    },
+    {
+      name: "a parameter typed to return undefined that is reassigned",
+      source:
+        `function outer(emit: () => undefined, other: () => undefined): undefined {
+  emit = other;
+  emit();
+  return undefined;
+}`,
+    },
+    {
+      name: "a parameter typed to return undefined that escapes as a value",
+      source: `type Consumer = (run: () => undefined) => undefined;
+function outer(emit: () => undefined, consume: Consumer): undefined {
+  const consumed = consume(emit);
+  emit();
+  return consumed;
+}`,
+    },
+    {
+      name: "a parameter call outside its function",
+      source:
+        `function first(emit: () => undefined): undefined { return emit(); }
+function second(): undefined { emit(); return undefined; }`,
+    },
+  ] as const
+) {
+  Deno.test(`no-discarded-values: ${testCase.name} stays diagnosed as a discard`, () => {
+    assertRuleCount("light-fp/no-discarded-values", testCase.source, 1);
+  });
+}
+
 Deno.test("no-discarded-values: a valued return inside a nested callable is not the void helper's own", () => {
   assertRuleCount(
     "light-fp/no-discarded-values",
