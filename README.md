@@ -814,8 +814,11 @@ The repository uses local Git hooks. Enable the hooks once per clone.
 $ git config core.hooksPath .githooks
 ```
 
-The pre-commit hook checks the staged snapshot. Changes to the Codex bundle also
-run `deno task verify:plugin`, which requires the Codex CLI.
+The pre-commit hook checks the staged snapshot. Changes to the Codex plugin
+files also run `deno task verify:plugin`, which requires the Codex CLI. The
+commit-msg hook requires a Conventional Commit subject, such as
+`fix(rules): allow ordered merges`. It also accepts release subjects such as
+`v0.12.0` and the subjects that Git writes for merges, reverts, and fixups.
 
 The gate requires Git 2.55 or newer and fails if the named-hook E2E tests would
 skip. If the qualifying Git executable is not first on `PATH`, select it
