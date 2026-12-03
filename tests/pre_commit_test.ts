@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { delimiter } from "node:path";
-import { fromFileUrl, join } from "@std/path";
+import { dirname, fromFileUrl, join } from "@std/path";
 
 const hookSource = fromFileUrl(
   new URL("../.githooks/pre-commit", import.meta.url),
@@ -8,6 +8,11 @@ const hookSource = fromFileUrl(
 
 const fakeDeno = `#!/bin/sh
 test "$(cat state.txt)" = fixed
+`;
+
+const recordingDeno = (log: string): string =>
+  `#!/bin/sh
+printf '%s\\n' "$*" >> '${log}'
 `;
 
 const git = async (
@@ -31,12 +36,15 @@ const git = async (
   return output.code;
 };
 
-const setupRepository = async (tmp: string): Promise<void> => {
+const setupRepository = async (
+  tmp: string,
+  denoScript: string = fakeDeno,
+): Promise<void> => {
   await Deno.mkdir(join(tmp, ".githooks"));
   await Deno.mkdir(join(tmp, "bin"));
   await Deno.copyFile(hookSource, join(tmp, ".githooks", "pre-commit"));
   await Deno.chmod(join(tmp, ".githooks", "pre-commit"), 0o755);
-  await Deno.writeTextFile(join(tmp, "bin", "deno"), fakeDeno);
+  await Deno.writeTextFile(join(tmp, "bin", "deno"), denoScript);
   await Deno.chmod(join(tmp, "bin", "deno"), 0o755);
   await git(tmp, ["init", "--quiet"]);
   await git(tmp, ["config", "user.name", "Probe"]);
@@ -70,4 +78,30 @@ Deno.test("pre-commit: unstaged edits cannot make a broken commit pass", async (
 Deno.test("pre-commit: unstaged edits cannot make a good commit fail", async () => {
   const result = await commitWithStagedAndWorkingState("fixed", "broken");
   assertEquals(result, { commit: 0, head: 0 });
+});
+
+const denoTasksFor = async (stagedPath: string): Promise<string> => {
+  const tmp = await Deno.makeTempDir();
+  try {
+    const log = join(tmp, "deno.log");
+    await setupRepository(tmp, recordingDeno(log));
+    await Deno.mkdir(dirname(join(tmp, stagedPath)), { recursive: true });
+    await Deno.writeTextFile(join(tmp, stagedPath), "probe");
+    await git(tmp, ["add", stagedPath]);
+    await git(tmp, ["commit", "-m", "probe"]);
+    return await Deno.readTextFile(log);
+  } finally {
+    await Deno.remove(tmp, { recursive: true });
+  }
+};
+
+Deno.test("pre-commit: a staged plugin file also runs the plugin check", async () => {
+  assertEquals(
+    await denoTasksFor("hooks/probe.ts"),
+    "task ci\ntask verify:plugin\n",
+  );
+});
+
+Deno.test("pre-commit: a staged ordinary file runs only the gate", async () => {
+  assertEquals(await denoTasksFor("state.txt"), "task ci\n");
 });

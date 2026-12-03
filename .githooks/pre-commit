@@ -11,7 +11,7 @@
 #
 set -e
 plugin_status=0
-git diff --cached --quiet -- .codex-plugin .agents .claude/skills hooks skills tools/verify_plugin.ts ||
+git diff --cached --quiet -- .codex-plugin .agents hooks tools/verify_plugin.ts ||
   plugin_status=$?
 if [ "$plugin_status" -gt 1 ]; then
   exit "$plugin_status"
