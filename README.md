@@ -785,10 +785,10 @@ These limits are measured against the current implementation:
   when each case group returns, but it does not prove that the cases cover a
   union. Use an explicit return type and a post-switch `never` check when a
   closed discriminated union must stay exhaustive.
-- **Restrictions that need types are not enforced.** Non-boolean conditions,
-  string `+`, dynamic property access `obj[key]`, effectful conditional arms,
-  and `null` handling (ZTS100-106, ZTS605, ZTS612, ZTS624) need type or effect
-  information.
+- **Restrictions that need types are not enforced.** These restrictions need
+  type or effect information: non-boolean conditions and operand types
+  (ZTS100-106, with string `+` as ZTS105), dynamic property access `obj[key]`
+  (ZTS605), effectful conditional arms (ZTS612), and `null` handling (ZTS624).
 - **Deno's plugin AST drops a standalone `;` and the statements after it.** This
   was measured on Deno 2.9.8. `no-empty-statement` reports the hidden code in
   every layer.
