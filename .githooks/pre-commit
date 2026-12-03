@@ -10,8 +10,17 @@
 #   git config core.hooksPath .githooks
 #
 set -e
+plugin_status=0
+git diff --cached --quiet -- .codex-plugin .agents .claude/skills hooks skills tools/verify_plugin.ts ||
+  plugin_status=$?
+if [ "$plugin_status" -gt 1 ]; then
+  exit "$plugin_status"
+fi
 snapshot=$(mktemp -d)
 trap 'rm -rf "$snapshot"' EXIT
 git checkout-index --all --prefix="$snapshot/"
 cd "$snapshot"
 deno task ci
+if [ "$plugin_status" -eq 1 ]; then
+  deno task verify:plugin
+fi
