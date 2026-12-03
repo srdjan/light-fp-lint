@@ -1,7 +1,6 @@
 {
   "name": "light-fp",
   "version": "0.11.1",
-  "description": "Workflow guidance and local validation for Deno projects using the Light FP lint plugin.",
-  "skills": "./skills/",
+  "description": "Runs the Light FP lint gate when Codex stops.",
   "hooks": "./hooks/hooks.json"
 }

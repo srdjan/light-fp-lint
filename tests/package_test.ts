@@ -82,18 +82,10 @@ Deno.test("package: Codex plugin manifest references the root bundle", async () 
   const manifest = JSON.parse(await Deno.readTextFile(manifestPath));
   assertEquals(manifest.name, "light-fp");
   assertEquals(manifest.version, config.version);
-  assertEquals(manifest.skills, "./skills/");
+  assertEquals(Object.hasOwn(manifest, "skills"), false);
   assertEquals(manifest.hooks, "./hooks/hooks.json");
   assertEquals(Object.hasOwn(manifest, "mcpServers"), false);
   assertEquals(Object.hasOwn(manifest, "mcp_servers"), false);
-
-  for (const path of ["skills/light-fp/SKILL.md", "hooks/hooks.json"]) {
-    assertEquals((await Deno.stat(join(root, path))).isFile, true, path);
-  }
-  const skill = await Deno.readTextFile(join(root, "skills/light-fp/SKILL.md"));
-  assertEquals(skill.startsWith("---\nname: light-fp\n"), true);
-  assertEquals(skill.includes(config.name), true);
-  assertEquals(skill.includes("Do not use for repositories"), true);
 
   const hooks = JSON.parse(
     await Deno.readTextFile(join(root, "hooks/hooks.json")),

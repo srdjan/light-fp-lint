@@ -14,7 +14,6 @@ construct, taken from the zts-model-1 TypeScript profile.
 - [What the gate guarantees](#what-the-gate-guarantees)
 - [Quick start](#quick-start)
 - [Local pre-commit hook](#local-pre-commit-hook)
-- [Enforcement layers](#enforcement-layers)
 - [Agent integration](#agent-integration)
 - [Layers](#layers)
 - [Rules](#rules)
@@ -48,11 +47,6 @@ and needs all of them:
 | `deno lint`  | shapes: the rules in this plugin                |
 | `deno check` | types: assignability and annotated return types |
 | `deno test`  | whole-repo invariants: your own tests           |
-
-Several rules exist to make the second column useful. `no-throw` removes
-explicit exception syntax from unsuppressed domain code. `no-unsafe-cast`
-removes most ways to overrule the checker, with the documented local-type
-allowance for smart constructors.
 
 ## Quick start
 
@@ -612,12 +606,6 @@ Prefer a layer declaration when a whole file belongs outside the strict layer:
 // @light-fp adapter
 ```
 
-The real `deno lint` CLI honors a bare `// deno-lint-ignore-file` before the
-plugin can report that comment. It silences every built-in and plugin rule for
-the file, including `require-ignore-reason`. `Deno.lint.runPlugin` does not
-honor lint-ignore comments and does report the file-wide form. Code review or a
-separate text check must catch this CLI-level hole.
-
 ## Adopting on an existing codebase
 
 Turning this on everywhere at once produces a diagnostic count nobody will work
@@ -727,22 +715,10 @@ Do not replace an existing hook file. The hook checks the working tree, not only
 the staged snapshot. It can be bypassed with `git commit --no-verify`, so it is
 fast feedback and never a substitute for required CI.
 
-## Enforcement layers
-
-| Layer           | Role                                             | Authority             |
-| --------------- | ------------------------------------------------ | --------------------- |
-| Lint package    | Implements the rules                             | Shared implementation |
-| Local Git hook  | Runs `deno lint` before a commit                 | Optional feedback     |
-| CI              | Runs the repository's complete check             | Required enforcement  |
-| Codex skill     | Teaches the Light FP editing workflow            | Optional guidance     |
-| Codex Stop hook | Runs the configured repository's own `deno lint` | Optional validation   |
-
 ## Agent integration
 
-This checkout includes a local Codex plugin under `.codex-plugin/`, `skills/`,
-and `hooks/`. It is outside `deno.json`'s package include and remains
-local-only. Add this checkout's local marketplace, install the plugin, and
-inspect the result:
+This checkout provides a local Codex plugin with a Stop hook. The JSR package
+excludes the plugin. These commands install the plugin from a local checkout.
 
 ```console
 $ codex plugin marketplace add /absolute/path/to/light-fp-lint
@@ -759,15 +735,9 @@ $ codex plugin marketplace remove light-fp-local
 
 Review `hooks/hooks.json` and `hooks/verify.ts` before enabling the plugin.
 Plugin hooks are untrusted local commands until the user reviews them. Use
-`/hooks` to complete that trust review, then start a new session. The skill
-guides edits without copying the lint rule catalog. The Stop hook asks Deno to
-load the nearest config's effective lint settings, so a workspace member
-inherits activation from its workspace root. When active, it invokes that
-member's own `deno lint` and returns no source, path, rule ID, or raw
-diagnostic.
-
-The plugin is optional. CI remains required whether or not developers install
-the Git hook or agents enable the Codex integration.
+`/hooks` to complete that trust review, then start a new session. The Stop hook
+uses the nearest effective Deno lint configuration. It runs `deno lint` if that
+configuration enables the plugin. It returns a fixed message on failure.
 
 ## Limits
 
@@ -818,8 +788,7 @@ These limits are measured against the current implementation:
 - **Restrictions that need types are not enforced.** Non-boolean conditions,
   string `+`, dynamic property access `obj[key]`, effectful conditional arms,
   and `null` handling (ZTS100-106, ZTS605, ZTS612, ZTS624) need type or effect
-  information. The repository file `plans/004-typescript-restrictions.md`
-  classifies every zts-model-1 restriction.
+  information.
 - **Deno's plugin AST drops a standalone `;` and the statements after it.** This
   was measured on Deno 2.9.8. `no-empty-statement` reports the hidden code in
   every layer.
@@ -839,17 +808,14 @@ These limits are measured against the current implementation:
 $ deno task ci   # fmt --check, check, lint, test
 ```
 
-There is no remote CI. The gate runs in a pre-commit hook instead, so enable it
-once per clone:
+The repository uses local Git hooks. Enable the hooks once per clone.
 
 ```console
 $ git config core.hooksPath .githooks
 ```
 
-`.githooks/pre-commit` runs `deno task ci` and refuses the commit if it fails.
-It runs the gate on a copy of the staged files, so unstaged edits and untracked
-files cannot change the result. Nothing else checks this repository, so
-`--no-verify` skips the only gate there is.
+The pre-commit hook checks the staged snapshot. Changes to the Codex bundle also
+run `deno task verify:plugin`, which requires the Codex CLI.
 
 The gate requires Git 2.55 or newer and fails if the named-hook E2E tests would
 skip. If the qualifying Git executable is not first on `PATH`, select it
@@ -862,38 +828,8 @@ $ LIGHT_FP_TEST_GIT=/absolute/path/to/git deno task ci
 For local iteration, `deno task test` remains portable. It may skip only the Git
 2.55-specific E2E tests when a qualifying Git executable is unavailable.
 
-Individually:
-
-| Task                       | Purpose                           |
-| -------------------------- | --------------------------------- |
-| `deno task fmt`            | format                            |
-| `deno task lint`           | lint the plugin with itself       |
-| `deno task test`           | the full test suite               |
-| `deno task examples:lint`  | diagnostics on the example corpus |
-| `deno task bump <version>` | rewrite every version reference   |
-| `deno task publish`        | publish the package to JSR        |
-
-The plugin lints its own source. `src/layer.ts` resolves as domain code. The
-real CLI reports it clean because two signed line suppressions cover its one
-`Deno.cwd()` read and the surrounding `try/catch` used when cwd access is
-denied. The `Deno.cwd()` suppression names both `no-ambient-effects` and
-`ambient-names`. `runPlugin` ignores those suppressions and records three
-diagnostics as ratchet debt. The rule modules, composition root, and hook CLI
-carry adapter pragmas because they adapt imperative APIs.
-
-The suite uses `Deno.lint.runPlugin`. `tests/rules_test.ts` is table-driven per
-rule and asserts exact diagnostic counts, so a rule that fires twice fails as
-loudly as one that never fires. `tests/cli_test.ts` drives the real `deno lint`
-CLI across every plugin rule and the example corpus. `tests/fix_test.ts` asserts
-the exact text each fix produces and then typechecks it.
-`tests/examples_test.ts` pins the example corpus, so the documentation cannot
-drift away from what the rules do. `tests/readonly_rederive_test.ts` runs the
-readonly-data rule against a frozen copy of its previous implementation and
-requires identical diagnostics, so a future rewrite that changes behavior fails.
-
 ## Further reading
 
-- [Design rationale](https://github.com/srdjan/light-fp-lint/blob/main/q_and_a.md)
 - [Before and after examples](https://github.com/srdjan/light-fp-lint/tree/main/examples/src)
 - [Rule implementations](src/rules/)
 - [Layer resolution](src/layer.ts)
