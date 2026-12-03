@@ -1,30 +1,16 @@
 import { assertEquals } from "@std/assert";
 import plugin from "../src/mod.ts";
 
-Deno.test("plugin: exposes the documented rule set", () => {
+Deno.test("plugin: README documents each registered rule once", async () => {
   assertEquals(plugin.name, "light-fp");
-  assertEquals(Object.keys(plugin.rules).toSorted(), [
-    "ambient-names",
-    "declaration-forms",
-    "function-forms",
-    "layer-boundary",
-    "lexical-forms",
-    "module-forms",
-    "no-ambient-effects",
-    "no-discarded-values",
-    "no-empty-statement",
-    "no-oo",
-    "no-throw",
-    "no-unsafe-cast",
-    "operator-forms",
-    "prefer-type-for-data",
-    "pure-module",
-    "readonly-data",
-    "record-forms",
-    "require-ignore-reason",
-    "statement-forms",
-    "type-forms",
-  ]);
+  const readme = await Deno.readTextFile(
+    new URL("../README.md", import.meta.url),
+  );
+  const documented = Array.from(
+    readme.matchAll(/^### `light-fp\/([^`]+)`$/gm),
+    (match) => match[1],
+  );
+  assertEquals(documented.toSorted(), Object.keys(plugin.rules).toSorted());
 });
 
 Deno.test("plugin: every rule reports with a hint", () => {

@@ -297,15 +297,22 @@ Deno.test("agent hook: invokes the PATH-resolved deno granted by its permissions
     await Deno.writeTextFile(
       shim,
       Deno.build.os === "windows"
-        ? '@echo {"version":1,"diagnostics":[],"errors":[],"checked_files":[]}\r\n@exit /b 0\r\n'
-        : '#!/bin/sh\nprintf \'%s\\n\' \'{"version":1,"diagnostics":[],"errors":[],"checked_files":[]}\'\nexit 0\n',
+        ? '@"%LIGHT_FP_TEST_DENO%" %*\r\n'
+        : '#!/bin/sh\nexec "$LIGHT_FP_TEST_DENO" "$@"\n',
       { mode: 0o755 },
     );
-    await writeLocalPluginFixture(directory, "export const = 1;\n");
+    await writeLocalPluginFixture(
+      directory,
+      "export const x = 1;\n",
+      "LightFp",
+    );
 
     const output = await runVerifyScript(directory, {
       cwd: directory,
-      env: { PATH: `${bin}${delimiter}${Deno.env.get("PATH") ?? ""}` },
+      env: {
+        LIGHT_FP_TEST_DENO: Deno.execPath(),
+        PATH: `${bin}${delimiter}${Deno.env.get("PATH") ?? ""}`,
+      },
     });
     assertEquals(output.code, 0, decoder.decode(output.stderr));
     assertEquals(decoder.decode(output.stdout), "{}");
