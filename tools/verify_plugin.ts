@@ -6,12 +6,48 @@ const directory = await Deno.makeTempDir({ prefix: "light-fp-install-" });
 const decoder = new TextDecoder();
 const codexHome = join(directory, "codex");
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const parseJson = (source: string): unknown => {
+  try {
+    return JSON.parse(source);
+  } catch {
+    return undefined;
+  }
+};
+
+const firstOf = (value: unknown): unknown =>
+  Array.isArray(value) ? value[0] : undefined;
+
+const stopCommand = (source: string): unknown => {
+  const manifest = parseJson(source);
+  if (!isRecord(manifest) || !isRecord(manifest.hooks)) return undefined;
+  const stop = firstOf(manifest.hooks.Stop);
+  if (!isRecord(stop)) return undefined;
+  const hook = firstOf(stop.hooks);
+  return isRecord(hook) ? hook.command : undefined;
+};
+
 const install = async (args: readonly string[]): Promise<string> => {
-  const output = await new Deno.Command("codex", {
-    args: ["plugin", ...args],
-    env: { CODEX_HOME: codexHome },
-  }).output();
-  if (!output.success) throw new Error(decoder.decode(output.stderr).trim());
+  let output: Deno.CommandOutput;
+  try {
+    output = await new Deno.Command("codex", {
+      args: ["plugin", ...args],
+      env: { CODEX_HOME: codexHome },
+      stdin: "null",
+    }).output();
+  } catch (error: unknown) {
+    throw error instanceof Deno.errors.NotFound
+      ? new Error("The codex command is not on PATH.")
+      : error;
+  }
+  if (!output.success) {
+    throw new Error(
+      decoder.decode(output.stderr).trim() ||
+        decoder.decode(output.stdout).trim(),
+    );
+  }
   return decoder.decode(output.stdout);
 };
 
@@ -32,16 +68,9 @@ try {
     "light-fp",
     config.version,
   );
-  const manifest: {
-    readonly hooks: {
-      readonly Stop: readonly {
-        readonly hooks: readonly { readonly command: unknown }[];
-      }[];
-    };
-  } = JSON.parse(
+  const command = stopCommand(
     await Deno.readTextFile(join(installed, "hooks", "hooks.json")),
   );
-  const command = manifest.hooks.Stop[0]?.hooks[0]?.command;
   if (typeof command !== "string") {
     throw new Error("The installed plugin has no Stop command.");
   }
@@ -82,8 +111,8 @@ try {
     throw new Error(`Expected the Stop hook to pass: ${clean}`);
   }
   const violation = await runStop("export const now = Date.now();\n");
-  const verdict: { readonly decision?: unknown } = JSON.parse(violation);
-  if (verdict.decision !== "block") {
+  const verdict = parseJson(violation);
+  if (!isRecord(verdict) || verdict.decision !== "block") {
     throw new Error(`Expected the Stop hook to block: ${violation}`);
   }
   console.log("The installed Light FP Stop hook passed both probes.");
