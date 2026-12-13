@@ -5,24 +5,69 @@ import { isDomain } from "../layer.ts";
 const SUPPRESSIONS = /^\s*@ts-(ignore|expect-error|nocheck)\b/;
 
 const CAST_HINT =
-  "Annotate the declaration, narrow with a type guard, or move the cast into the smart constructor beside the type it creates.";
+  "Annotate the declaration, narrow the value, or put the brand cast beside its local brand declaration.";
 
-/** Type alias and interface names declared at the top level of this file. */
-const localTypeNames = (ast: Deno.lint.Program): ReadonlySet<string> => {
+const isBrandMarker = (member: Deno.lint.Node): boolean => {
+  if (
+    member.type !== "TSPropertySignature" || !member.readonly || member.optional
+  ) {
+    return false;
+  }
+  const type = member.typeAnnotation?.typeAnnotation;
+  return type?.type === "TSTypeOperator" && type.operator === "unique" &&
+    type.typeAnnotation.type === "TSSymbolKeyword";
+};
+
+/** A local intersection with a required readonly unique-symbol marker. */
+const localBrandNames = (ast: Deno.lint.Program): ReadonlySet<string> => {
   const names = new Set<string>();
-  const visit = (node: Deno.lint.Node) => {
+  for (const statement of ast.body) {
+    const node = statement.type === "ExportNamedDeclaration"
+      ? statement.declaration
+      : statement;
     if (
-      node.type === "TSTypeAliasDeclaration" ||
-      node.type === "TSInterfaceDeclaration"
+      node?.type === "TSTypeAliasDeclaration" &&
+      node.typeAnnotation.type === "TSIntersectionType" &&
+      node.typeAnnotation.types.some((part) =>
+        part.type === "TSTypeLiteral" && part.members.some(isBrandMarker)
+      )
     ) {
       names.add(node.id.name);
     }
-    if (node.type === "ExportNamedDeclaration" && node.declaration) {
-      visit(node.declaration);
-    }
-  };
-  for (const statement of ast.body) visit(statement);
+  }
   return names;
+};
+
+const declaresType = (node: Deno.lint.Node, name: string): boolean => {
+  switch (node.type) {
+    case "TSTypeAliasDeclaration":
+    case "TSInterfaceDeclaration":
+    case "TSEnumDeclaration":
+    case "ClassDeclaration":
+    case "ClassExpression":
+    case "TSModuleDeclaration":
+      return node.id?.type === "Identifier" && node.id.name === name;
+    default:
+      return false;
+  }
+};
+
+const shadowsBrand = (scope: Deno.lint.Node, name: string): boolean => {
+  if (
+    "typeParameters" in scope &&
+    scope.typeParameters?.params.some((parameter) =>
+      parameter.name.name === name
+    )
+  ) return true;
+  if (scope.type === "BlockStatement" || scope.type === "TSModuleBlock") {
+    return scope.body.some((statement) => declaresType(statement, name));
+  }
+  if (scope.type === "SwitchStatement") {
+    return scope.cases.some((branch) =>
+      branch.consequent.some((statement) => declaresType(statement, name))
+    );
+  }
+  return scope.type === "ClassExpression" && declaresType(scope, name);
 };
 
 const targetName = (typeNode: Deno.lint.Node): string | undefined => {
@@ -36,18 +81,15 @@ const isConstAssertion = (typeNode: Deno.lint.Node): boolean =>
   targetName(typeNode) === "const";
 
 /**
- * `light-fp/no-unsafe-cast`: nothing overrules the type checker in a domain
- * file. Reports `as`, angle-bracket casts, `!`, `any` in annotations, and
+ * `light-fp/no-unsafe-cast` reports `as`, angle-bracket casts, `!`, `any`, and
  * comments that start with `@ts-ignore`, `@ts-expect-error`, or `@ts-nocheck`.
- * Two allowances remain: `as const`, and a cast to a top-level type alias or
- * interface declared in the same file, which is what makes smart constructors
- * work.
+ * Allows `as const` and an assertion to a local brand used by smart constructors.
  */
 export const noUnsafeCast: Deno.lint.Rule = {
   create(context) {
     if (!isDomain(context.filename, context.sourceCode)) return {};
 
-    const local = localTypeNames(context.sourceCode.ast);
+    const brands = localBrandNames(context.sourceCode.ast);
 
     return {
       Program() {
@@ -65,11 +107,13 @@ export const noUnsafeCast: Deno.lint.Rule = {
 
       TSAsExpression(node) {
         if (isConstAssertion(node.typeAnnotation)) return;
-        // Casting to a type declared in this file is how a smart constructor
-        // builds a branded value, and the brand is unforgeable elsewhere because
-        // the cast is illegal elsewhere.
         const name = targetName(node.typeAnnotation);
-        if (name && local.has(name)) return;
+        if (
+          name && brands.has(name) &&
+          !context.sourceCode.getAncestors(node).some((scope) =>
+            shadowsBrand(scope, name)
+          )
+        ) return;
         context.report({
           node,
           message:

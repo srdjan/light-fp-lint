@@ -423,6 +423,42 @@ check("no-unsafe-cast", [
     expect: silent,
   },
   {
+    name: "an ordinary local record is not a brand",
+    source:
+      `type Label = { readonly id: string }; export const f = (raw: unknown) => raw as Label;`,
+    expect: fires("no-unsafe-cast"),
+  },
+  {
+    name: "a local interface is not a brand",
+    source:
+      `interface Label { readonly id: string } export const f = (raw: unknown) => raw as Label;`,
+    expect: fires("no-unsafe-cast"),
+  },
+  {
+    name: "an intersection with an ordinary property is not a brand",
+    source:
+      `type Label = string & { readonly marker: symbol }; export const f = (raw: unknown) => raw as Label;`,
+    expect: fires("no-unsafe-cast"),
+  },
+  {
+    name: "a type parameter can shadow a brand",
+    source:
+      `type Label = string & { readonly _brand: unique symbol }; export const f = <Label>(raw: unknown) => raw as Label;`,
+    expect: fires("no-unsafe-cast"),
+  },
+  {
+    name: "a block-local type can shadow a brand",
+    source:
+      `type Label = string & { readonly _brand: unique symbol }; export function f(raw: unknown): Label { type Label = string; return raw as Label; }`,
+    expect: fires("no-unsafe-cast"),
+  },
+  {
+    name: "a generic brand keeps its documented assertion",
+    source:
+      `type Label<T> = T & { readonly _brand: unique symbol }; export const f = (raw: string) => raw as Label<string>;`,
+    expect: silent,
+  },
+  {
     name: "satisfies is the replacement",
     source: `export const a = { id: "1" } satisfies Shape;`,
     expect: silent,
@@ -519,7 +555,7 @@ Deno.test("no-unsafe-cast: the cast hint names only forms the other rules accept
     .filter((d) => d.id === "light-fp/no-unsafe-cast")
     .map((d) => d.hint);
   assertEquals(hints, [
-    "Annotate the declaration, narrow with a type guard, or move the cast into the smart constructor beside the type it creates.",
-    "Annotate the declaration, narrow with a type guard, or move the cast into the smart constructor beside the type it creates.",
+    "Annotate the declaration, narrow the value, or put the brand cast beside its local brand declaration.",
+    "Annotate the declaration, narrow the value, or put the brand cast beside its local brand declaration.",
   ]);
 });
