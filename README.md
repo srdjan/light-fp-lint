@@ -41,13 +41,14 @@ the rules enforce this syntactic contract:
   Angle-bracket casts, non-null assertions, and `any` report.
 - The [restriction rules](#restriction-rules) limit syntax and global names.
 
-Use the three checks together.
+Use the four checks together.
 
-| Command      | Checks                                             |
-| ------------ | -------------------------------------------------- |
-| `deno lint`  | The syntax and local bindings that the rules cover |
-| `deno check` | Assignability, return types, and `never` witnesses |
-| `deno test`  | Behavior through the project tests                 |
+| Command            | Checks                                             |
+| ------------------ | -------------------------------------------------- |
+| `deno lint`        | The syntax and local bindings that the rules cover |
+| `deno check`       | Assignability, return types, and `never` witnesses |
+| `deno test`        | Behavior through the project tests                 |
+| `deno fmt --check` | One layout for every file, with no style rule      |
 
 ## Quick start
 
