@@ -201,7 +201,7 @@ so the signatures can lie. The shapes are exact. Shape 1 alone is small. Shapes
 Size: small for shape 1, medium for all three. Priority: high for shape 1,
 medium for shapes 2 and 3.
 
-### P3. Extend `light-fp/record-forms`: refuse conversion hook fields
+### P3. Extend `light-fp/no-oo`: refuse conversion hook fields
 
 Zig principle: no operator overloading. JavaScript calls these fields without a
 visible call. `+`, `<`, and template literals call `valueOf` and `toString`.
@@ -229,7 +229,8 @@ export function toCents(money: Money): number {
 }
 ```
 
-Layers: domain only.
+Layers: domain and prelude, as for the rest of `no-oo` (decision Q2). A `then`
+field on a prelude type such as `Result` would make `await` call it.
 
 Overlap: `no-oo` reports accessors for the same reason
 (`src/rules/no_oo.ts:84-91`). `record-forms` already reports computed keys, so
@@ -238,8 +239,8 @@ names.
 
 False-positive risk: `then` is the main risk. A domain record can pair `when`
 with `then`. A port can expose a `toString` formatter. The escape route is a
-rename, such as `thenBranch` or `format`. A count of these four keys in adopter
-domain code needs to be measured before release. Decision D2 covers `then`.
+rename, such as `thenBranch` or `format`. The count of these four keys in the
+domain and prelude files of `metadoor` is zero. See "Measurement in `metadoor`".
 
 Message: "A `valueOf` field makes an operator call a hidden function." The
 message names the matched field. Hint:
@@ -554,8 +555,8 @@ measurement before it becomes a proposal.
 spelling of the call-site spread that `function-forms` refuses. `g.call` and
 `g.bind` set `this`. The detection is a member call named `call`, `apply`, or
 `bind`. A domain commonly names a function `apply`, for example
-`reducer.apply(event)`. The count of such calls in adopter domain code needs to
-be measured.
+`reducer.apply(event)`. The count in `metadoor` is three, and all three are one
+idiom. See "Measurement in `metadoor`".
 
 `null` (D6). Zig has one spelling for absence. TypeScript has `null` and
 `undefined`. The detection is `TSNullKeyword`, and `Literal` with `raw`
@@ -643,6 +644,10 @@ meanings were "module scope only" and "a statement directly in a function body".
 D1-A adopts P1 to P6. D3-A refuses `for await...of`, and only P8 does that. The
 adopted scope is therefore P1 to P6 and P8. P7 and P9 are not adopted.
 
+Two later answers complete the scope. Q1-A: `metadoor` is the reference
+repository for false-positive counts. Q2-B: P3 extends `no-oo`, so it applies in
+the domain and in the prelude.
+
 D1. Scope of adoption. Option A: adopt the six high-priority extensions, P1 to
 P6. Recommended. Option B: adopt all nine, P1 to P9. Option C: adopt only the
 exact-syntax set with no name matching: P1, P2 shape 1, P4, and P5.
@@ -676,19 +681,34 @@ extend `prefer-type-for-data` to report `extends` on each non-ambient interface.
 D9. JSX in domain files. Option A: leave JSX legal. Recommended. Option B:
 refuse `JSXElement` and `JSXFragment` in the domain.
 
-## Open questions
+## Measurement in `metadoor`
 
-1. Which adopter repository is the reference for the false-positive counts in P3
-   and D5? The D2 choice depends on the count of `then` keys.
-2. Does P3 belong in `record-forms` (domain only) or in `no-oo` (domain and
-   prelude)?
+On 2026-12-13, I counted the P3 and D5 shapes in `../metadoor` at commit
+`6a7a32075` (version 0.19.4). A scratch lint plugin applied this plugin's
+`layerOf` to all 1625 tracked `.ts` and `.tsx` files. The layers were 431
+domain, 1 prelude, and 1193 adapter files.
 
-Two earlier questions are closed. The plan sentence on type import spelling
-refers to the existing lint policy, and no plan unit adds a type import rule. P9
-is not adopted, so that question has no effect. D9-A keeps JSX legal, so the
-layer of view files does not change a rule.
+P3 has zero matches in domain and prelude files. The scratch plugin checked
+object literal properties, type members, and class members. A control file
+produced all 5 expected reports and skipped a destructured `then`. A text search
+found the four keys only in test files, which are in the adapter layer.
+
+One test, `packages/core/test/e2e/codegen/generated_app_defects_test.ts`, uses
+`valueOf` and `toString` as schema field names. A user schema can therefore put
+such a key into code that `metadoor` generates. This count does not include
+generated application code.
+
+D5 has three matches, and each one is `Object.prototype.hasOwnProperty.call`.
+The files are `packages/core/src/standalone/emitted/authorization_runtime.ts`,
+`packages/dfos/src/json_schema.ts`, and
+`packages/semir/src/document/walk-types.ts`. No domain file calls `apply` or
+`bind`. `Object.hasOwn(value, key)` is the standard replacement. `Object` is in
+the `ambient-names` closed set (`src/rules/ambient_names.ts:7-22`).
+
+The D2-A condition is met: P3 refuses all four keys, `then` included. The D5-A
+condition is also met. D5 needs a new answer, because the count is now known.
 
 ## Next action
 
-The next step is an implementation plan for P1 to P6 and P8. That plan must
-answer the two open questions. The scope choice does not authorize a code edit.
+The next step is an implementation plan for P1 to P6 and P8, with P3 in `no-oo`.
+The scope choice does not authorize a code edit.
