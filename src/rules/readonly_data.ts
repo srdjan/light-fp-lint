@@ -125,6 +125,9 @@ export const readonlyData: Deno.lint.Rule = {
 
     const countsBy = new Map<string, BindingCounts>();
     const aliasBy = new Map<string, Deno.lint.TSTypeAliasDeclaration>();
+    // An ES import binds the name in every meaning, so the module cannot
+    // reach the built-in of that name. `import X = A.B` can name the built-in.
+    const importedNames = new Set<string>();
 
     const countsFor = (name: string): BindingCounts => {
       const existing = countsBy.get(name);
@@ -145,6 +148,7 @@ export const readonlyData: Deno.lint.Rule = {
       if (statement.type === "ImportDeclaration") {
         for (const specifier of statement.specifiers) {
           countsFor(specifier.local.name).imports += 1;
+          importedNames.add(specifier.local.name);
         }
         continue;
       }
@@ -431,7 +435,7 @@ export const readonlyData: Deno.lint.Rule = {
         }
         if (node.typeName.type !== "Identifier") return;
         const replacement = MUTABLE_COLLECTIONS[node.typeName.name];
-        if (!replacement) return;
+        if (!replacement || importedNames.has(node.typeName.name)) return;
         if (inAmbient() || !inData()) return;
         if (isLocalObjectAlias(node.typeName.name, node)) return;
         const element = node.typeArguments?.params[0];

@@ -440,6 +440,25 @@ Deno.test("readonly-data: a self-referential Map alias is not proof of the built
   );
 });
 
+Deno.test("readonly-data: an imported Map type is not the built-in", () => {
+  const source = `import type { Map } from "./types.ts";
+export const map = (key: string): Map => ({ kind: "map", key: key });
+export type Box = { readonly inner: Map };`;
+  assertEquals(mutableCollectionReports(source).length, 0);
+});
+
+Deno.test("readonly-data: a default-imported Set is not the built-in", () => {
+  const source = `import Set from "./set.ts";
+export type Box = { readonly members: Set };`;
+  assertEquals(mutableCollectionReports(source).length, 0);
+});
+
+Deno.test("readonly-data: an import of another name keeps the built-in report", () => {
+  const source = `import type { Other } from "./types.ts";
+export type Box = { readonly inner: Map<string, Other> };`;
+  assertEquals(mutableCollectionReports(source).length, 1);
+});
+
 Deno.test("readonly-data: an import-equals-only script has no module boundary", () => {
   const source = `import Map = Foo.Map;
 type Expression = string | Map;`;

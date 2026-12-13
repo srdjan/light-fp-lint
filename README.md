@@ -360,7 +360,9 @@ Reports mutable properties, index signatures, arrays, tuples, `Map`, and `Set`
 in data positions. It checks type aliases and non-ambient interfaces at any
 nesting depth, including generic arguments and members of a discriminated union.
 In domain files, it also checks explicit parameter and return data annotations
-on exported functions and function-valued bindings.
+on exported functions and function-valued bindings. When a module imports a type
+named `Map`, `Set`, or `Array` with `import`, that name is not the built-in, and
+the rule does not report it.
 
 Autofixable.
 
