@@ -127,6 +127,7 @@ for (const scenario of byRuleCases) {
           "ratchet_test.ts",
         ],
         cwd: directory,
+        env: { NO_COLOR: "1" },
         stdout: "piped",
         stderr: "piped",
       }).output();
