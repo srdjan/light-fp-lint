@@ -85,12 +85,10 @@ Deno.test("CLI: the real CLI loads every rule and honors comments", async () => 
       JSON.stringify({ lint: { plugins: [plugin] } }),
     );
     const domain = join(directory, "domain.ts");
-    await Deno.writeTextFile(
-      domain,
-      await Deno.readTextFile(
-        new URL("../hooks/activation_probe.ts", import.meta.url),
-      ),
+    const probe = await Deno.readTextFile(
+      new URL("../hooks/activation_probe.ts", import.meta.url),
     );
+    await Deno.writeTextFile(domain, probe);
 
     const output = await runLint(directory, domain);
     assertEquals(output.code, 1, decoder.decode(output.stderr));
@@ -99,6 +97,45 @@ Deno.test("CLI: the real CLI loads every rule and honors comments", async () => 
       Object.keys(lightFpPlugin.rules).map((rule) => `light-fp/${rule}`)
         .toSorted(),
     );
+
+    assertEquals(probe.split("\n", 1)[0], "// @light-fp domain");
+    const layerCases = [
+      {
+        layer: "prelude",
+        expected: [
+          "light-fp/layer-boundary",
+          "light-fp/no-ambient-effects",
+          "light-fp/no-discarded-values",
+          "light-fp/no-empty-statement",
+          "light-fp/no-oo",
+          "light-fp/prefer-type-for-data",
+          "light-fp/pure-module",
+          "light-fp/readonly-data",
+          "light-fp/require-ignore-reason",
+        ],
+      },
+      {
+        layer: "adapter",
+        expected: [
+          "light-fp/no-empty-statement",
+          "light-fp/require-ignore-reason",
+        ],
+      },
+    ];
+    for (const { layer, expected } of layerCases) {
+      const file = join(directory, `${layer}_probe.ts`);
+      await Deno.writeTextFile(
+        file,
+        probe.replace("// @light-fp domain", `// @light-fp ${layer}`),
+      );
+      const result = await runLint(directory, file);
+      assertEquals(result.code, 1, decoder.decode(result.stderr));
+      assertEquals(
+        pluginCodes(result.stdout),
+        expected,
+        `${layer} diagnostics`,
+      );
+    }
 
     const adapter = join(directory, "adapter.ts");
     await Deno.writeTextFile(
