@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { fromFileUrl } from "@std/path";
+import { fromFileUrl, toFileUrl } from "@std/path";
 import { createSignupStore } from "../examples/src/adapters/managed_effect.ts";
 import { planProfileFetch } from "../examples/src/domain/api_orchestration.good.ts";
 import {
@@ -122,22 +122,38 @@ Deno.test("signup interpreter rejects an unhandled command variant", async () =>
   );
   const commandPath = "../domain/managed_effect.good.ts";
   const primitivesPath = "../domain/shared/primitives.ts";
+  const commandModule = new URL(commandPath, adapter).href;
   const source = (await Deno.readTextFile(adapter))
-    .replace(commandPath, new URL(commandPath, adapter).href)
-    .replace(primitivesPath, new URL(primitivesPath, adapter).href);
+    .replaceAll(primitivesPath, new URL(primitivesPath, adapter).href);
   const profile = fromFileUrl(
     new URL("../examples/deno.json", import.meta.url),
   );
-  const accepted = await checkCompiler(source, profile);
+  const accepted = await checkCompiler(
+    source.replaceAll(commandPath, commandModule),
+    profile,
+  );
   assertEquals(accepted.ok, true, accepted.stderr);
 
-  const extended = source.replace(
-    "  SignupCommand,",
-    "  SignupCommand as InsertCommand,",
-  ) +
-    `\ntype SignupCommand = InsertCommand | { readonly _tag: "DeleteSignup"; readonly id: number };\n`;
-  const rejected = await checkCompiler(extended, profile);
-  assertEquals(rejected.ok, false, rejected.stderr);
-  assertStringIncludes(rejected.stderr, "TS2322");
-  assertStringIncludes(rejected.stderr, "not assignable to type 'never'");
+  const extended = await Deno.makeTempFile({ suffix: ".ts" });
+  try {
+    await Deno.writeTextFile(
+      extended,
+      `export type { Signup, StoredSignup } from ${
+        JSON.stringify(commandModule)
+      };
+import type { SignupCommand as InsertCommand } from ${
+        JSON.stringify(commandModule)
+      };
+export type SignupCommand = InsertCommand | { readonly _tag: "DeleteSignup"; readonly id: number };\n`,
+    );
+    const rejected = await checkCompiler(
+      source.replaceAll(commandPath, toFileUrl(extended).href),
+      profile,
+    );
+    assertEquals(rejected.ok, false, rejected.stderr);
+    assertStringIncludes(rejected.stderr, "TS2322");
+    assertStringIncludes(rejected.stderr, "not assignable to type 'never'");
+  } finally {
+    await Deno.remove(extended);
+  }
 });
