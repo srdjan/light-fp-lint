@@ -1020,55 +1020,60 @@ Deno.test("no-ambient-effects: a nested binding leaves a top-level use ambient",
 });
 
 for (
-  const [name, source, count] of [
+  const [name, source, ranges] of [
     [
       "a sibling Date parameter leaves the clock ambient",
       `const local = (Date: { now: () => number }) => Date.now(); export const now = () => Date.now();`,
-      1,
+      [[84, 92]],
     ],
     [
       "a type-only Date import leaves the clock ambient",
       `import type Date from "./calendar.ts"; export const now = () => Date.now();`,
-      1,
+      [[64, 72]],
     ],
     [
       "a type-only import specifier leaves the clock ambient",
       `import { type Date } from "./calendar.ts"; export const now = () => Date.now();`,
-      1,
+      [[68, 76]],
     ],
     [
       "a value import shadows the clock",
       `import { Date } from "./calendar.ts"; export const now = () => Date.now();`,
-      0,
+      [],
     ],
     [
       "a function body binding leaves the default parameter ambient",
       `export function read(x = Date.now()): number { const Date = { now: () => 1 }; return x + Date.now(); }`,
-      1,
+      [[25, 33]],
     ],
     [
       "a parameter shadows the clock in defaults and nested functions",
       `export function read(Date: { now: () => number }, x = Date.now()): number { const inner = () => Date.now(); return x + inner(); }`,
-      0,
+      [],
     ],
     [
       "a block binding shadows the clock only inside the block",
       `export function read(flag: boolean): number { if (flag) { const Date = { now: () => 1 }; return Date.now(); } return Date.now(); }`,
-      1,
+      [[117, 125]],
     ],
     [
       "a commented destructured parameter after a hole shadows the clock",
       `export const read = ([, /* source */ Date]: readonly [number, { now: () => number }]) => Date.now();`,
-      0,
+      [],
     ],
     [
       "quoted text in a dropped default leaves the clock ambient",
       `export function read(pair: readonly [number, string]): number { const [, value = ", Date = 1"] = pair; return Date.now(); }`,
-      1,
+      [[110, 118]],
     ],
   ] as const
 ) {
   Deno.test(`no-ambient-effects: ${name}`, () => {
-    assertRuleCount("light-fp/no-ambient-effects", source, count);
+    assertEquals<readonly (readonly [number, number])[]>(
+      diagnostics(source)
+        .filter((entry) => entry.id === "light-fp/no-ambient-effects")
+        .map((entry) => entry.range),
+      ranges,
+    );
   });
 }

@@ -18,7 +18,6 @@ const isBrandMarker = (member: Deno.lint.Node): boolean => {
     type.typeAnnotation.type === "TSSymbolKeyword";
 };
 
-/** A local intersection with a required readonly unique-symbol marker. */
 const localBrandNames = (ast: Deno.lint.Program): ReadonlySet<string> => {
   const names = new Set<string>();
   for (const statement of ast.body) {
@@ -40,6 +39,8 @@ const localBrandNames = (ast: Deno.lint.Program): ReadonlySet<string> => {
 
 const declaresType = (node: Deno.lint.Node, name: string): boolean => {
   switch (node.type) {
+    case "ExportNamedDeclaration":
+      return node.declaration !== null && declaresType(node.declaration, name);
     case "TSTypeAliasDeclaration":
     case "TSInterfaceDeclaration":
     case "TSEnumDeclaration":
@@ -110,7 +111,9 @@ export const noUnsafeCast: Deno.lint.Rule = {
         const name = targetName(node.typeAnnotation);
         if (
           name && brands.has(name) &&
-          !context.sourceCode.getAncestors(node).some((scope) =>
+          !context.sourceCode.getAncestors(node).some((scope, index, scopes) =>
+            (scope.type !== "SwitchStatement" ||
+              scope.discriminant !== (scopes[index + 1] ?? node)) &&
             shadowsBrand(scope, name)
           )
         ) return;

@@ -1,6 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { memberName, valueBindingQuery } from "../ast.ts";
+import { localValueExport, memberName, valueBindingQuery } from "../ast.ts";
 import { layerOf } from "../layer.ts";
 
 /** Ambient objects the domain must never reach. */
@@ -94,18 +94,14 @@ export const noAmbientEffects: Deno.lint.Rule = {
       node?.type === "Identifier" && !isBound(node) ? node.name : undefined;
 
     const isAliasPosition = (node: Deno.lint.Identifier): boolean => {
-      const parent = context.sourceCode.getAncestors(node).at(-1);
-      if (!parent) return false;
+      const parent = node.parent;
       if (parent.type === "VariableDeclarator") return parent.init === node;
       if (parent.type === "AssignmentExpression") return parent.right === node;
       if (parent.type === "ExportDefaultDeclaration") {
         return parent.declaration === node;
       }
       if (parent.type === "ExportSpecifier") {
-        const declaration = context.sourceCode.getAncestors(parent).at(-1);
-        return declaration?.type === "ExportNamedDeclaration" &&
-          declaration.source === null && declaration.exportKind === "value" &&
-          parent.exportKind === "value" && parent.local === node;
+        return localValueExport(parent) === node;
       }
       return false;
     };
@@ -137,9 +133,11 @@ export const noAmbientEffects: Deno.lint.Rule = {
       },
 
       Identifier(node) {
-        if (!isAliasPosition(node) || isBound(node)) return;
+        if (!isAliasPosition(node)) return;
         const capability = capabilityOf(node.name);
-        if (capability) report(node, `\`${node.name}\``, capability);
+        if (capability && !isBound(node)) {
+          report(node, `\`${node.name}\``, capability);
+        }
       },
 
       NewExpression(node) {

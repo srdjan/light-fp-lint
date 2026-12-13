@@ -60,43 +60,38 @@ const isPlainName = (text: string): boolean =>
     char === "_" || char === "$" || (index > 0 && char >= "0" && char <= "9")
   );
 
-// Skip comments and quoted text before reading array-pattern separators.
-const slotToken =
+const commentOrQuotedText =
   /\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`$\\]|\$(?!\{))*`/y;
 
-/** The top-level array slots, excluding any annotation after the pattern. */
 const arraySlots = (text: string): readonly string[] => {
   if (!text.startsWith("[")) return [];
-  const slots: string[] = [];
+  const completedSlots: string[] = [];
   let depth = 1;
   let slot = "";
   for (let index = 1; index < text.length; index++) {
     const char = text.charAt(index);
     if ("/\"'`".includes(char)) {
-      slotToken.lastIndex = index;
-      const token = slotToken.exec(text)?.[0];
-      // A slash or a template substitution can contain syntax this recovery
-      // does not read. Keep only the slots whose boundary is already known.
-      if (token === undefined) return slots;
+      commentOrQuotedText.lastIndex = index;
+      const token = commentOrQuotedText.exec(text)?.[0];
+      if (token === undefined) return completedSlots;
       slot += token.startsWith("/") ? " " : token;
-      index = slotToken.lastIndex - 1;
+      index = commentOrQuotedText.lastIndex - 1;
       continue;
     }
     if ("[{(".includes(char)) depth++;
     if ("]})".includes(char)) depth--;
-    if (depth === 0) return [...slots, slot];
-    if (char === "<") return slots;
+    if (depth === 0) return [...completedSlots, slot];
+    if (char === "<") return completedSlots;
     if (depth === 1 && char === ",") {
-      slots.push(slot);
+      completedSlots.push(slot);
       slot = "";
     } else {
       slot += char;
     }
   }
-  return slots;
+  return completedSlots;
 };
 
-/** Read a name, a rest name, a defaulted name, or a nested array pattern. */
 const slotNames = (slot: string): readonly string[] => {
   const text = slot.trim();
   if (text.startsWith("...")) return slotNames(text.slice(3));
@@ -159,6 +154,16 @@ export const isFlatShorthandObjectPattern = (
     property.key.type === "Identifier" && property.value.type === "Identifier"
   );
 
+export const localValueExport = (
+  specifier: Deno.lint.ExportSpecifier,
+): Deno.lint.Identifier | undefined => {
+  const { parent, local } = specifier;
+  return parent.source === null && parent.exportKind === "value" &&
+      specifier.exportKind === "value" && local.type === "Identifier"
+    ? local
+    : undefined;
+};
+
 const collectBindings = (
   sourceCode: Deno.lint.SourceCode,
   addName: (scope: SyntaxNode, name: string) => void,
@@ -188,15 +193,13 @@ const collectBindings = (
 
     switch (value.type) {
       case "ImportDeclaration":
-        if (includeTypeImports || value.importKind === "value") {
-          for (const specifier of value.specifiers) {
-            if (
-              includeTypeImports || specifier.type !== "ImportSpecifier" ||
-              specifier.importKind === "value"
-            ) {
-              add(scope, specifier.local);
-            }
-          }
+        if (!includeTypeImports && value.importKind !== "value") break;
+        for (const specifier of value.specifiers) {
+          if (
+            !includeTypeImports && specifier.type === "ImportSpecifier" &&
+            specifier.importKind !== "value"
+          ) continue;
+          add(scope, specifier.local);
         }
         break;
       case "TSImportEqualsDeclaration":
@@ -217,19 +220,17 @@ const collectBindings = (
         if (value.id.type === "Identifier") add(scope, value.id);
         break;
       case "FunctionDeclaration":
-        add(scope, value.id);
-        // Falls through to the parameter scope shared by all functions.
       case "FunctionExpression":
       case "ArrowFunctionExpression":
+        if (value.type === "FunctionDeclaration") add(scope, value.id);
         scope = value;
         if (value.type !== "ArrowFunctionExpression") add(scope, value.id);
         for (const parameter of value.params) add(scope, parameter);
         variableScope = value.body ?? value;
         break;
       case "ClassDeclaration":
-        add(scope, value.id);
-        // Falls through to the scope for a class's own name.
       case "ClassExpression":
+        if (value.type === "ClassDeclaration") add(scope, value.id);
         scope = value;
         add(scope, value.id);
         break;
@@ -263,7 +264,6 @@ const collectBindings = (
   visit(ast, ast, ast);
 };
 
-/** Collects names for the file-wide check in `record-forms`. */
 export const localBindings = (
   sourceCode: Deno.lint.SourceCode,
 ): ReadonlySet<string> => {
@@ -272,7 +272,6 @@ export const localBindings = (
   return names;
 };
 
-/** Returns whether an identifier resolves to a value declared in this file. */
 export const valueBindingQuery = (
   sourceCode: Deno.lint.SourceCode,
 ): (node: Deno.lint.Identifier) => boolean => {

@@ -283,14 +283,14 @@ export function bump(): undefined { globalThis.amb.value = "x"; return undefined
   }
 });
 
-Deno.test("fix: real CLI converges on a type-correct nested array", async () => {
+Deno.test("fix: real CLI converges on type-correct nested arrays and tuples", async () => {
   const directory = await Deno.makeTempDir({ prefix: "light-fp-fix-" });
   const path = `${directory}/x.ts`;
   const config = new URL("../deno.json", import.meta.url).pathname;
   try {
     await Deno.writeTextFile(
       path,
-      `export type B = { readonly a: number[][] };\n`,
+      `export type B = { readonly a: number[][] };\nexport type Pairs = readonly [number][];\n`,
     );
     const lint = await new Deno.Command(Deno.execPath(), {
       args: ["lint", "--fix", "--config", config, path],
@@ -306,7 +306,7 @@ Deno.test("fix: real CLI converges on a type-correct nested array", async () => 
     );
     assertEquals(
       await Deno.readTextFile(path),
-      `export type B = { readonly a: readonly (readonly number[])[] };\n`,
+      `export type B = { readonly a: readonly (readonly number[])[] };\nexport type Pairs = readonly (readonly [number])[];\n`,
     );
 
     const check = await new Deno.Command(Deno.execPath(), {

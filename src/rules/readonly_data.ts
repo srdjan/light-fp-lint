@@ -1,5 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
+import { localValueExport } from "../ast.ts";
 import { layerOf } from "../layer.ts";
 
 const CALLABLE_TYPES = new Set([
@@ -55,11 +56,7 @@ type Signature =
  * A node's policy is decided by its enclosing declarations: the nearest
  * data or callable declaration above it decides whether it is data. Explicit
  * annotations of exported domain signatures also open a data frame. Any
- * enclosing ambient declaration (module or `declare` interface) exempts it. The
- * original rule re-derived that context by walking the ancestor chain for every
- * visited node. The enter/`:exit` visitors below maintain the same context as a
- * frame stack instead. Entering a declaration or exported annotation pushes a
- * frame. Leaving pops it. The deepest open frame sets the data policy.
+ * enclosing ambient declaration (module or `declare` interface) exempts it.
  */
 export const readonlyData: Deno.lint.Rule = {
   create(context) {
@@ -84,14 +81,13 @@ export const readonlyData: Deno.lint.Rule = {
     if (layer === "domain") {
       for (const statement of body) {
         if (
-          statement.type !== "ExportNamedDeclaration" || statement.source ||
-          statement.exportKind !== "value"
-        ) continue;
+          statement.type === "ExportDefaultDeclaration" &&
+          statement.declaration.type === "Identifier"
+        ) exportedNames.add(statement.declaration.name);
+        if (statement.type !== "ExportNamedDeclaration") continue;
         for (const specifier of statement.specifiers) {
-          if (
-            specifier.exportKind === "value" &&
-            specifier.local.type === "Identifier"
-          ) exportedNames.add(specifier.local.name);
+          const local = localValueExport(specifier);
+          if (local) exportedNames.add(local.name);
         }
       }
     }
@@ -164,8 +160,13 @@ export const readonlyData: Deno.lint.Rule = {
         if (
           (declaration.type === "FunctionDeclaration" ||
             declaration.type === "TSDeclareFunction") &&
-          declaration.id &&
-          (directExport || exportedNames.has(declaration.id.name))
+          (directExport ||
+            declaration.id && exportedNames.has(declaration.id.name))
+        ) rememberSignature(declaration);
+        if (
+          statement.type === "ExportDefaultDeclaration" &&
+          (declaration.type === "ArrowFunctionExpression" ||
+            declaration.type === "FunctionExpression")
         ) rememberSignature(declaration);
 
         if (declaration.type === "VariableDeclaration") {
@@ -376,16 +377,17 @@ export const readonlyData: Deno.lint.Rule = {
       TSArrayType(node) {
         if (inAmbient() || !inData()) return;
         // `readonly T[]` parses as a readonly type operator wrapping the array.
-        const parent = context.sourceCode.getAncestors(node).at(-1);
+        const parent = node.parent;
         if (
-          parent && parent.type === "TSTypeOperator" &&
-          parent.operator === "readonly"
-        ) return;
+          parent.type === "TSTypeOperator" && parent.operator === "readonly"
+        ) {
+          return;
+        }
         context.report({
           node,
           message: "Arrays in data types are readonly.",
           hint: "Write `readonly T[]`, and build new arrays with a spread.",
-          fix: parent?.type === "TSArrayType"
+          fix: parent.type === "TSArrayType"
             ? undefined
             : (fixer) =>
               node.elementType.type === "TSArrayType"
@@ -406,7 +408,13 @@ export const readonlyData: Deno.lint.Rule = {
           node,
           message: "Tuples in data types are readonly.",
           hint: "Write `readonly [T, U]`.",
-          fix: (fixer) => fixer.insertTextBefore(node, "readonly "),
+          fix: (fixer) =>
+            parent.type === "TSArrayType"
+              ? fixer.replaceText(
+                node,
+                `(readonly ${context.sourceCode.getText(node)})`,
+              )
+              : fixer.insertTextBefore(node, "readonly "),
         });
       },
 

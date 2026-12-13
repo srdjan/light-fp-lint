@@ -1,6 +1,11 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { memberName, type SyntaxNode, valueBindingQuery } from "../ast.ts";
+import {
+  localValueExport,
+  memberName,
+  type SyntaxNode,
+  valueBindingQuery,
+} from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 /** The only global names that domain code may read without a binding. */
@@ -21,10 +26,6 @@ const ALLOWED_NAMES: readonly string[] = [
   "Promise",
 ];
 
-/**
- * Whether a pattern declares a name. A computed key, default expression, and
- * assignment target can refer to values, even inside destructuring.
- */
 const isBindingPosition = (node: SyntaxNode): boolean => {
   if (
     node.type === "Program" || node.type === "Line" || node.type === "Block"
@@ -39,10 +40,10 @@ const isBindingPosition = (node: SyntaxNode): boolean => {
       return parent.id === node;
     case "FunctionDeclaration":
     case "FunctionExpression":
-      if (parent.id === node) return true;
-      // Falls through to the parameter check shared by all functions.
     case "ArrowFunctionExpression":
-      return parent.params.some((parameter) => parameter === node);
+      return (parent.type !== "ArrowFunctionExpression" &&
+        parent.id === node) ||
+        parent.params.some((parameter) => parameter === node);
     case "CatchClause":
       return parent.param === node;
     case "AssignmentPattern":
@@ -59,10 +60,6 @@ const isBindingPosition = (node: SyntaxNode): boolean => {
   }
 };
 
-/**
- * Whether the identifier reads or writes a value. Declarations, keys, labels,
- * import and export names, meta properties, and types do not read values.
- */
 const isValueReference = (node: Deno.lint.Identifier): boolean => {
   const parent = node.parent;
   switch (parent.type) {
@@ -79,13 +76,8 @@ const isValueReference = (node: Deno.lint.Identifier): boolean => {
       return false;
     case "RestElement":
       return !parent.parent.type.startsWith("TS");
-    case "ExportSpecifier": {
-      const declaration = parent.parent;
-      return parent.local === node &&
-        declaration.type === "ExportNamedDeclaration" &&
-        declaration.exportKind === "value" && parent.exportKind === "value" &&
-        declaration.source === null;
-    }
+    case "ExportSpecifier":
+      return localValueExport(parent) === node;
     case "LabeledStatement":
     case "BreakStatement":
     case "ContinueStatement":

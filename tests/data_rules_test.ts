@@ -77,6 +77,21 @@ for (
       ["number[]", "number[]"],
     ],
     [
+      "a default arrow export",
+      `export default (xs: number[]): number[] => xs;`,
+      ["number[]", "number[]"],
+    ],
+    [
+      "an anonymous default function export",
+      `export default function (xs: number[]): number[] { return xs; }`,
+      ["number[]", "number[]"],
+    ],
+    [
+      "a function exported by a default reference",
+      `function read(xs: number[]): number[] { return xs; } export default read;`,
+      ["number[]", "number[]"],
+    ],
+    [
       "a type-only export list",
       `function read(xs: number[]) { return xs; }
       export type { read };`,

@@ -453,6 +453,18 @@ check("no-unsafe-cast", [
     expect: fires("no-unsafe-cast"),
   },
   {
+    name: "a namespace export can shadow a brand",
+    source:
+      `type Label = string & { readonly _brand: unique symbol }; namespace N { export type Label = string; export const value = "x" as Label; }`,
+    expect: fires("no-unsafe-cast"),
+  },
+  {
+    name: "a switch discriminant sees the brand outside its cases",
+    source:
+      `type Label = string & { readonly _brand: unique symbol }; export function f(raw: string): number { switch (raw as Label) { case "x": type Label = string; return 1; default: return 2; } }`,
+    expect: silent,
+  },
+  {
     name: "a generic brand keeps its documented assertion",
     source:
       `type Label<T> = T & { readonly _brand: unique symbol }; export const f = (raw: string) => raw as Label<string>;`,
