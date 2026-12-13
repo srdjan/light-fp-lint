@@ -323,6 +323,22 @@ export const readonlyData: Deno.lint.Rule = {
         });
       },
 
+      TSTupleType(node) {
+        if (inAmbient() || !inData()) return;
+        const parent = node.parent;
+        if (
+          parent.type === "TSTypeOperator" && parent.operator === "readonly"
+        ) {
+          return;
+        }
+        context.report({
+          node,
+          message: "Tuples in data types are readonly.",
+          hint: "Write `readonly [T, U]`.",
+          fix: (fixer) => fixer.insertTextBefore(node, "readonly "),
+        });
+      },
+
       TSTypeReference(node) {
         const literal = wrappedDataLiteral(node);
         if (literal && !inAmbient() && inData()) {

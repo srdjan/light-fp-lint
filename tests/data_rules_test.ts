@@ -57,6 +57,28 @@ Deno.test("readonly-data: Array is a mutable collection", () => {
   assertEquals(diagnosticsFor("readonly-data", source).length, 1);
 });
 
+for (
+  const [name, source, count] of [
+    ["a mutable tuple", `type Pair = [number, number];`, 1],
+    ["a nested mutable tuple", `type Pair = readonly [[number], number];`, 1],
+    [
+      "a readonly labeled rest tuple",
+      `type Pair = readonly [x: number, ...rest: readonly string[]];`,
+      0,
+    ],
+    ["a tuple in a callable type", `type F = (pair: [number]) => [number];`, 0],
+    [
+      "an ambient tuple",
+      `declare interface Spectral { readonly pair: [number, number] }`,
+      0,
+    ],
+  ] as const
+) {
+  Deno.test(`readonly-data: ${name}`, () => {
+    assertEquals(diagnosticsFor("readonly-data", source).length, count);
+  });
+}
+
 Deno.test("data rules: ambient interfaces stay silent", () => {
   const declarations = [
     `declare interface Ambient {
