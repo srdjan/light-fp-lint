@@ -634,8 +634,8 @@ through. Two orders that do work:
 one at a time as you clean them. The pragma list shrinks as adoption grows, and
 `grep` shows the explicit pragmas that remain.
 
-**By ratchet.** Freeze today's count and forbid new violations. The plugin
-exports the comparison, and you supply the counting:
+**By ratchet.** Freeze the violation total for each file. The plugin exports the
+comparison, and you supply the counter:
 
 ```ts
 import plugin, {
@@ -645,10 +645,6 @@ import plugin, {
   measure,
 } from "jsr:@srdjan/light-fp-lint@^0.11.1";
 import { join, relative } from "jsr:@std/path@^1.0.0";
-
-const baseline: Baseline = {
-  "src/legacy.ts": 3,
-};
 
 const walk = async function* (dir: string): AsyncGenerator<string> {
   for await (const entry of Deno.readDir(dir)) {
@@ -671,6 +667,10 @@ const readSources = async (
   return sources.toSorted((a, b) => a[0].localeCompare(b[0]));
 };
 
+const baseline: Baseline = {
+  "src/legacy.ts": 3,
+};
+
 const count = (path: string, source: string): number =>
   Deno.lint.runPlugin(plugin, path, source).length;
 
@@ -680,11 +680,11 @@ Deno.test("lint debt does not grow", async () => {
 });
 ```
 
-New violations fail. A reduced count fails too, asking you to tighten the
-baseline. An empty walk returns `NothingMeasured` and also fails, so a broken
-source reader cannot make the ratchet pass vacuously. `runPlugin` works inside
-`deno test`, where file access is ordinary, which is why the ratchet lives there
-rather than in a rule.
+An increase in a file's total fails. A reduced count fails too, asking you to
+tighten the baseline. An empty walk returns `NothingMeasured` and also fails, so
+a broken source reader cannot make the ratchet pass vacuously. `runPlugin` works
+inside `deno test`, where file access is ordinary, which is why the ratchet
+lives there rather than in a rule.
 
 `runPlugin` does not honor `deno-lint-ignore` comments. Suppressed diagnostics
 therefore count toward the baseline deliberately: a suppression is debt, and
@@ -693,6 +693,47 @@ honors those comments.
 
 `measure` takes the counter as a parameter rather than calling `runPlugin`
 itself, so the comparison stays pure and the effect stays at the edge.
+
+### Ratchet by file and rule
+
+Use this variant to catch a change from one rule to another when the file total
+stays the same. Keep the default `plugin` import, the `@std/path` import, and
+the source reader above. Replace the file-total baseline, counter, and test with
+this block:
+
+```ts
+import { assert, assertEquals } from "jsr:@std/assert@^1.0.0";
+
+const baseline: Readonly<Record<string, readonly string[]>> = {
+  "src/legacy.ts": ["light-fp/no-throw", "light-fp/operator-forms"],
+};
+
+Deno.test("lint debt by rule stays fixed", async () => {
+  const files = await readSources("src");
+  assert(files.length > 0, "no files were measured");
+
+  const findings = files.map(([path, source]) =>
+    [
+      path,
+      Deno.lint.runPlugin(plugin, path, source).map((finding) => finding.id)
+        .toSorted(),
+    ] as const
+  );
+  const current = Object.fromEntries(
+    findings.filter(([, ids]) => ids.length > 0),
+  );
+  assertEquals(
+    current,
+    baseline,
+    `lint debt changed: ${JSON.stringify(current)}`,
+  );
+});
+```
+
+Keep repeated IDs in the baseline. If a rule count drops, check the change and
+tighten the baseline. A replacement under the same rule in the same file can
+still pass if its count stays the same. As with the file-total recipe, this walk
+measures `.ts` files under `src` and counts suppressed findings.
 
 ## Local pre-commit hook
 
