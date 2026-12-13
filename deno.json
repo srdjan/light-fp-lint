@@ -46,6 +46,8 @@
     "lint": "deno lint",
     "test": "deno test -A tests",
     "examples:lint": "deno lint --config examples/deno.json examples",
+    "check:coverage": "deno test -A tools/project_coverage_test.ts",
+    "check:strict": "deno test -A tools/project_coverage_test.ts -- strict",
     "verify:plugin": "deno run -A tools/verify_plugin.ts",
     "ci:base": "deno fmt --check && deno check src tests tools && deno lint && deno publish --dry-run --allow-dirty",
     "ci": "deno task ci:base && LIGHT_FP_REQUIRE_NAMED_HOOKS=1 deno test -A tests"
