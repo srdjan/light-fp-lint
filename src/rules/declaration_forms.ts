@@ -113,6 +113,17 @@ export const declarationForms: Deno.lint.Rule = {
     };
 
     return {
+      VariableDeclaration(node) {
+        if (node.kind !== "using" && node.kind !== "await using") return;
+        context.report({
+          node,
+          message:
+            "A `using` declaration runs a disposer that no statement shows.",
+          hint:
+            "Acquire and release the resource in an adapter, and pass the data to the domain.",
+        });
+      },
+
       VariableDeclarator(node) {
         if (isDestructuring(node.id)) {
           if (

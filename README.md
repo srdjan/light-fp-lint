@@ -470,7 +470,8 @@ with ASCII characters. Legacy octal literals stay with Deno's `no-octal` rule.
 
 Domain code binds each name on its own. An arrow assigned to a `const` is an
 immutable function value. A function expression or a function assigned to a
-mutable binding remains refused.
+mutable binding remains refused. A `using` or `await using` declaration runs a
+disposer that no statement shows. It is refused in every position.
 
 | Refused form                                                                           | Write instead                                     | ZTS code |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
@@ -479,6 +480,7 @@ mutable binding remains refused.
 | An object parameter or a non-flat positional parameter, such as `function f({ a }: T)` | Accept one named parameter, then read each member | ZTS001   |
 | `const f = function ...`                                                               | `const f = (...) => ...`                          | ZTS608   |
 | `let f = () => ...`, `let f = function ...`                                            | A `const` arrow or function declaration           | ZTS608   |
+| `using r = ...`, `await using r = ...`                                                 | Acquire and release the resource in an adapter    | ZTS001   |
 
 Inside an actual function body, a nonempty `const` array pattern is allowed when
 every element is a plain identifier. The same flat pattern is allowed in a

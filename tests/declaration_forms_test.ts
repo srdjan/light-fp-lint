@@ -423,6 +423,40 @@ check("declaration-forms", [
       `// @light-fp prelude\nconst { a } = pair; export const f = () => a;`,
     expect: silent,
   },
+  {
+    name: "a using declaration in a function body",
+    source: `function f(): number { using r = make(); return r.value; }`,
+    expect: fires("declaration-forms"),
+  },
+  {
+    name: "an await using declaration in an async function body",
+    source:
+      `async function f(): Promise<number> { await using r = make(); return r.value; }`,
+    expect: fires("declaration-forms"),
+  },
+  {
+    name: "a using declaration in a for...of head",
+    source:
+      `function f(xs: readonly Res[]): undefined { for (using x of xs) { use(x); } return undefined; }`,
+    expect: fires("declaration-forms"),
+  },
+  {
+    name: "a const declaration next to using stays silent",
+    source: `function f(): number { const r = make(); return r.value; }`,
+    expect: silent,
+  },
+  {
+    name: "an adapter file may use a using declaration",
+    source: `function f(): number { using r = make(); return r.value; }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "a prelude file may use a using declaration",
+    source:
+      `// @light-fp prelude\nfunction f(): number { using r = make(); return r.value; }`,
+    expect: silent,
+  },
 ]);
 
 const messagesOf = (source: string): readonly string[] =>
