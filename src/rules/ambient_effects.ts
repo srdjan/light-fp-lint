@@ -18,6 +18,7 @@ const AMBIENT_OBJECTS: Readonly<Record<string, string>> = {
 
 /** Free functions that are effects on their own. */
 const AMBIENT_CALLS: Readonly<Record<string, string>> = {
+  Date: "a Clock capability",
   fetch: "an Http capability",
   alert: "a Prompt capability",
   confirm: "a Prompt capability",

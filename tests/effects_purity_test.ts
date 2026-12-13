@@ -39,6 +39,10 @@ for (
         `import { fetch } from "../ports/http.ts";\ntype Url = string;\nexport function load(url: Url): Url { return fetch(url); }`,
     },
     {
+      name: "a local callable Date does not read the ambient clock",
+      source: `export const format = (Date: () => string): string => Date();`,
+    },
+    {
       name: "a sourceless export of a local fetch binding is not ambient",
       source:
         `type Url = string;\nfunction fetch(u: Url): Url { return u; }\nexport { fetch };`,
@@ -49,6 +53,23 @@ for (
     assertClean(testCase.source);
   });
 }
+
+Deno.test("no-ambient-effects: calling global Date reads the clock", () => {
+  assertEquals(
+    ruleIds(`export const read = (): string => Date();`),
+    ["light-fp/no-ambient-effects"],
+  );
+});
+
+Deno.test("no-ambient-effects: adapters may call global Date", () => {
+  assertEquals(
+    ruleIds(
+      `export const read = (): string => Date();`,
+      "/repo/adapters/time.ts",
+    ),
+    [],
+  );
+});
 
 // The refused form is the point of these two cases, so they count only the
 // no-ambient-effects diagnostics: declaration-forms and function-forms refuse a
