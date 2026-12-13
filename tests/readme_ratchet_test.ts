@@ -3,6 +3,8 @@ import { assertEquals, assertStringIncludes } from "@std/assert";
 
 const readmeUrl = new URL("../README.md", import.meta.url);
 const modUrl = new URL("../src/mod.ts", import.meta.url).href;
+const readmeText = async (): Promise<string> =>
+  (await Deno.readTextFile(readmeUrl)).replaceAll("\r\n", "\n");
 
 const ratchetRecipe = (readme: string): string =>
   readme
@@ -17,7 +19,7 @@ Deno.test("README: the ratchet recipe typechecks", async () => {
     const file = `${directory}/ratchet_test.ts`;
     await Deno.writeTextFile(
       file,
-      ratchetRecipe(await Deno.readTextFile(readmeUrl)),
+      ratchetRecipe(await readmeText()),
     );
     const output = await new Deno.Command(Deno.execPath(), {
       args: ["check", "--no-lock", file],
@@ -38,10 +40,16 @@ const throwing = "export function fail(): never { throw 1; }";
 const coercing = "export function value(): number { return +1; }";
 const baselineEntry =
   '  "src/legacy.ts": ["light-fp/no-throw", "light-fp/operator-forms"],';
+const pathImport =
+  'import { join, relative, SEPARATOR } from "jsr:@std/path@^1.0.0";';
 const byRuleCases = [
   {
-    name: "reordered diagnostics pass",
+    name: "reordered diagnostics with Windows path keys pass",
     files: [`${coercing}\n${throwing}`],
+    pathImport: [
+      'import { join } from "jsr:@std/path@^1.0.0";',
+      'import { relative, SEPARATOR } from "jsr:@std/path@^1.0.0/windows";',
+    ].join("\n"),
     baselineEntry,
     code: 0,
     message: "ok | 1 passed | 0 failed",
@@ -89,8 +97,13 @@ const byRuleCases = [
 
 for (const scenario of byRuleCases) {
   Deno.test(`README: rule-level ratchet ${scenario.name}`, async () => {
-    const readme = await Deno.readTextFile(readmeUrl);
-    const reader = ratchetRecipe(readme).split("const baseline:")[0];
+    const readme = await readmeText();
+    const shared = ratchetRecipe(readme).split("const baseline:")[0];
+    assertStringIncludes(shared, pathImport);
+    const reader = shared.replace(
+      pathImport,
+      scenario.pathImport ?? pathImport,
+    );
     const recipe = readme.split("### Ratchet by file and rule\n")[1]
       ?.split("```ts\n")[1]?.split("\n```")[0];
     if (recipe === undefined) {

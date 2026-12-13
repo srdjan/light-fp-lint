@@ -98,7 +98,7 @@ Deno.test("CLI: the real CLI loads every rule and honors comments", async () => 
         .toSorted(),
     );
 
-    assertEquals(probe.split("\n", 1)[0], "// @light-fp domain");
+    assertEquals(probe.split(/\r?\n/, 1)[0], "// @light-fp domain");
     const layerCases = [
       {
         layer: "prelude",
@@ -210,9 +210,9 @@ Deno.test("CLI: the real CLI matches the exact example corpus", async () => {
 });
 
 Deno.test("CLI: the README activation probe reports the documented rules", async () => {
-  const readme = await Deno.readTextFile(
+  const readme = (await Deno.readTextFile(
     new URL("../README.md", import.meta.url),
-  );
+  )).replaceAll("\r\n", "\n");
   const source = readme.split("### Verify activation\n")[1]?.split("```ts\n")[1]
     ?.split("\n```")[0];
   if (source === undefined) {

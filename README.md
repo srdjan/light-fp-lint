@@ -76,8 +76,8 @@ and `light-fp/pure-module` on the probe file. These diagnostics confirm that
 both rules ran on that path. Replace `Date.now()` with `0` and check that the
 findings for the probe disappear. Then remove the probe file.
 
-If neither diagnostic appears, check the file path and whether your
-configuration enables both rules. Use a named file. On Deno 2.9.9, linting the
+If an expected diagnostic is missing, check the file path and whether your
+configuration enables that rule. Use a named file. On Deno 2.9.9, linting the
 same source from stdin did not report the plugin diagnostics.
 
 ### Repository development
@@ -644,7 +644,7 @@ import plugin, {
   explain,
   measure,
 } from "jsr:@srdjan/light-fp-lint@^0.11.1";
-import { join, relative } from "jsr:@std/path@^1.0.0";
+import { join, relative, SEPARATOR } from "jsr:@std/path@^1.0.0";
 
 const walk = async function* (dir: string): AsyncGenerator<string> {
   for await (const entry of Deno.readDir(dir)) {
@@ -660,7 +660,7 @@ const readSources = async (
   const sources: (readonly [string, string])[] = [];
   for await (const path of walk(dir)) {
     sources.push([
-      relative(Deno.cwd(), path),
+      relative(Deno.cwd(), path).split(SEPARATOR).join("/"),
       await Deno.readTextFile(path),
     ]);
   }
