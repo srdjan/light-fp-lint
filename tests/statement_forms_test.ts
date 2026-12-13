@@ -152,6 +152,19 @@ check("statement-forms", [
       `// @light-fp prelude\nasync function f(xs: AsyncIterable<number>): Promise<void> { for await (const x of xs) { run(x); } }`,
     expect: silent,
   },
+  {
+    name: "a with statement",
+    source:
+      `function f(o: { readonly a: number }): number { with (o) { return a; } }`,
+    expect: fires("statement-forms"),
+  },
+  {
+    name: "a with statement in an adapter file is fine",
+    source:
+      `function f(o: { readonly a: number }): number { with (o) { return a; } }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
   // Labels.
   {
     name: "a labeled statement reports once, not for its break",

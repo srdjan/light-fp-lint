@@ -569,6 +569,7 @@ iterates a finite collection with `for...of`.
 | `for (const k in record)`                                            | `for (const key of Object.keys(record))`                       | ZTS001   |
 | A labeled statement, `outer: for (...)`                              | A conditional, or move the loop into a function and return     | ZTS001   |
 | `for await (const x of xs)`                                          | Read the stream in an adapter, and pass an array to the domain | ZTS001   |
+| `with (record) { ... }`, which resolves names at run time            | Read each field by name, such as `record.field`                | ZTS001   |
 | A `for...of` body that changes the collection that the loop iterates | Read one collection and build the changed one separately       | ZTS622   |
 
 Empty labels may group into the next returning case body. The final label must

@@ -342,6 +342,15 @@ export const statementForms: Deno.lint.Rule = {
         });
       },
 
+      WithStatement(node) {
+        context.report({
+          node,
+          message:
+            "A `with` block resolves names through an object at run time, not through the lexical scope.",
+          hint: "Read each field by name, such as `record.field`.",
+        });
+      },
+
       ForOfStatement(node) {
         if (!node.await) return;
         context.report({
