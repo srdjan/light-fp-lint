@@ -38,6 +38,13 @@ type Frame = Readonly<{
   readonly inAmbient: boolean;
 }>;
 
+type Signature =
+  | Deno.lint.FunctionDeclaration
+  | Deno.lint.FunctionExpression
+  | Deno.lint.ArrowFunctionExpression
+  | Deno.lint.TSDeclareFunction
+  | Deno.lint.TSFunctionType;
+
 /**
  * Visiting the member nodes directly, rather than walking down from a type alias,
  * is what makes nesting free: a property inside a union member, inside a nested
@@ -46,16 +53,18 @@ type Frame = Readonly<{
  * shape of this style.
  *
  * A node's policy is decided by its enclosing declarations: the nearest
- * data-or-callable declaration above it decides whether it is data, and any
+ * data or callable declaration above it decides whether it is data. Explicit
+ * annotations of exported domain signatures also open a data frame. Any
  * enclosing ambient declaration (module or `declare` interface) exempts it. The
  * original rule re-derived that context by walking the ancestor chain for every
  * visited node. The enter/`:exit` visitors below maintain the same context as a
- * frame stack instead: entering a data, callable, or ambient declaration pushes
- * a frame, leaving pops it, and the answer is the deepest open frame.
+ * frame stack instead. Entering a declaration or exported annotation pushes a
+ * frame. Leaving pops it. The deepest open frame sets the data policy.
  */
 export const readonlyData: Deno.lint.Rule = {
   create(context) {
-    if (layerOf(context.filename, context.sourceCode) === "adapter") return {};
+    const layer = layerOf(context.filename, context.sourceCode);
+    if (layer === "adapter") return {};
 
     const frames: Frame[] = [];
 
@@ -69,6 +78,35 @@ export const readonlyData: Deno.lint.Rule = {
       alias.typeParameters != null;
 
     const body = context.sourceCode.ast.body;
+    const exportedNames = new Set<string>();
+    const signatureAnnotations = new Set<Deno.lint.TSTypeAnnotation>();
+
+    if (layer === "domain") {
+      for (const statement of body) {
+        if (
+          statement.type !== "ExportNamedDeclaration" || statement.source ||
+          statement.exportKind !== "value"
+        ) continue;
+        for (const specifier of statement.specifiers) {
+          if (
+            specifier.exportKind === "value" &&
+            specifier.local.type === "Identifier"
+          ) exportedNames.add(specifier.local.name);
+        }
+      }
+    }
+
+    const rememberSignature = (signature: Signature) => {
+      if (signature.returnType) signatureAnnotations.add(signature.returnType);
+      for (const parameter of signature.params) {
+        const binding = parameter.type === "AssignmentPattern"
+          ? parameter.left
+          : parameter;
+        if (binding.type !== "TSParameterProperty" && binding.typeAnnotation) {
+          signatureAnnotations.add(binding.typeAnnotation);
+        }
+      }
+    };
 
     // An external module is required: without a top-level import or export, a
     // bare declaration participates in the global scope and the module-local
@@ -118,11 +156,36 @@ export const readonlyData: Deno.lint.Rule = {
         countsFor(statement.id.name).imports += 1;
         continue;
       }
-      const declaration = statement.type === "ExportNamedDeclaration" ||
-          statement.type === "ExportDefaultDeclaration"
-        ? statement.declaration
-        : statement;
+      const directExport = statement.type === "ExportNamedDeclaration" ||
+        statement.type === "ExportDefaultDeclaration";
+      const declaration = directExport ? statement.declaration : statement;
       if (declaration === null || declaration === undefined) continue;
+      if (layer === "domain") {
+        if (
+          (declaration.type === "FunctionDeclaration" ||
+            declaration.type === "TSDeclareFunction") &&
+          declaration.id &&
+          (directExport || exportedNames.has(declaration.id.name))
+        ) rememberSignature(declaration);
+
+        if (declaration.type === "VariableDeclaration") {
+          for (const binding of declaration.declarations) {
+            if (
+              binding.id.type !== "Identifier" ||
+              (!directExport && !exportedNames.has(binding.id.name))
+            ) continue;
+            const annotation = binding.id.typeAnnotation?.typeAnnotation;
+            if (annotation?.type === "TSFunctionType") {
+              rememberSignature(annotation);
+            }
+            const init = binding.init;
+            if (
+              init?.type === "ArrowFunctionExpression" ||
+              init?.type === "FunctionExpression"
+            ) rememberSignature(init);
+          }
+        }
+      }
       switch (declaration.type) {
         case "TSTypeAliasDeclaration":
           countsFor(declaration.id.name).typeAlias += 1;
@@ -278,6 +341,14 @@ export const readonlyData: Deno.lint.Rule = {
       },
       "TSModuleDeclaration:exit"() {
         frames.pop();
+      },
+      TSTypeAnnotation(node) {
+        if (signatureAnnotations.has(node)) {
+          frames.push({ inData: true, inAmbient: false });
+        }
+      },
+      "TSTypeAnnotation:exit"(node) {
+        if (signatureAnnotations.has(node)) frames.pop();
       },
 
       TSPropertySignature(node) {

@@ -5,7 +5,8 @@ import { readonlyData as rederived } from "../src/rules/readonly_data.ts";
 // test fails: a rederive that changes behavior is a regression, not a rewrite.
 // `Array<T>` is not in the corpus. Its fix changed on purpose to `readonly T[]`,
 // and tests/fix_test.ts pins that output.
-// tests/data_rules_test.ts covers the new mutable tuple diagnostic.
+// tests/data_rules_test.ts covers the mutable tuple diagnostic and the new
+// checks on exported domain signatures.
 import { readonlyData as original } from "../plans/readonly_original_reference.ts";
 
 const makePlugin = (rule: Deno.lint.Rule): Deno.lint.Plugin => ({
@@ -65,12 +66,12 @@ const corpus: Readonly<Record<string, readonly [string, string]>> = {
     "type A = { readonly xs: readonly (readonly string[])[] };",
     "domain",
   ],
-  "parameter annotation outside policy": [
-    "export const f = (input: { xs: string[]; map: Map<string, string>; [key: string]: unknown }) => input;",
+  "private parameter annotation outside policy": [
+    "const f = (input: { xs: string[]; map: Map<string, string>; [key: string]: unknown }) => input;",
     "domain",
   ],
-  "return annotation outside policy": [
-    "export const f = (): { xs: string[] } => ({ xs: [] });",
+  "private return annotation outside policy": [
+    "const f = (): { xs: string[] } => ({ xs: [] });",
     "domain",
   ],
   "callable annotation outside policy (method sig)": [

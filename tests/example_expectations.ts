@@ -92,6 +92,8 @@ export const expectedExampleDiagnostics: Readonly<
     "light-fp/no-discarded-values",
     "light-fp/operator-forms",
     "light-fp/pure-module",
+    "light-fp/readonly-data",
+    "light-fp/readonly-data",
   ],
   "domain/effect_composition.good.ts": [],
   "domain/persistence.bad.ts": [
@@ -106,6 +108,7 @@ export const expectedExampleDiagnostics: Readonly<
     "light-fp/operator-forms",
     "light-fp/operator-forms",
     "light-fp/operator-forms",
+    "light-fp/readonly-data",
     "light-fp/readonly-data",
     "light-fp/readonly-data",
     "light-fp/readonly-data",

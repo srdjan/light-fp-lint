@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import plugin from "../src/mod.ts";
-import { ADAPTER, DOMAIN } from "./harness.ts";
+import { ADAPTER, checkCompiler, DOMAIN } from "./harness.ts";
 
 const diagnosticsFor = (
   rule: string,
@@ -11,13 +11,137 @@ const diagnosticsFor = (
     .runPlugin(plugin, filename, source)
     .filter((diagnostic) => diagnostic.id === `light-fp/${rule}`);
 
-Deno.test("readonly-data: inline annotations are outside the data policy", () => {
+Deno.test("readonly-data: exported inline annotations use the data policy", () => {
   const source = `export const inspect = (input: {
     xs: string[];
     map: Map<string, string>;
     [key: string]: unknown;
   }) => input;`;
-  assertEquals(diagnosticsFor("readonly-data", source).length, 0);
+  assertEquals(
+    diagnosticsFor("readonly-data", source).map((diagnostic) =>
+      diagnostic.message
+    )
+      .toSorted(),
+    [
+      "Arrays in data types are readonly.",
+      "Data properties are readonly.",
+      "Data properties are readonly.",
+      "Index signatures in data types are readonly.",
+      "Map is mutable; data types use ReadonlyMap.",
+    ],
+  );
+});
+
+Deno.test("readonly-data: an exported named function checks parameter and return data", () => {
+  const source = `export function pair(xs: number[]): [number, number] {
+    const local: number[] = [];
+    const helper = (items: number[]): number[] => items;
+    return [xs.length, helper(local).length];
+  }`;
+  assertEquals(
+    diagnosticsFor("readonly-data", source).map((diagnostic) =>
+      source.slice(...diagnostic.range)
+    ).toSorted(),
+    ["[number, number]", "number[]"],
+  );
+});
+
+for (
+  const [name, source, expected] of [
+    [
+      "defaulted and rest parameters",
+      `export function read(xs: number[] = [], ...rest: string[]) { return [xs, rest]; }`,
+      ["number[]", "string[]"],
+    ],
+    [
+      "destructured parameters",
+      `export const read = ({ id }: { id: string }, [value]: [number]) => [id, value];`,
+      ["[number]", "id"],
+    ],
+    [
+      "a function expression and a private sibling binding",
+      `const read = function (xs: number[]): number[] { return xs; };
+      const privateRead = (xs: boolean[]): boolean[] => xs;
+      export { read as publicRead };`,
+      ["number[]", "number[]"],
+    ],
+    [
+      "an early export list for a named function",
+      `export { read as publicRead };
+      function read(xs: number[]) { return xs; }`,
+      ["number[]"],
+    ],
+    [
+      "an exported function-valued binding annotation",
+      `export const read: (xs: number[]) => number[] = (xs) => xs;`,
+      ["number[]", "number[]"],
+    ],
+    [
+      "a type-only export list",
+      `function read(xs: number[]) { return xs; }
+      export type { read };`,
+      [],
+    ],
+    [
+      "a source re-export",
+      `function read(xs: number[]) { return xs; }
+      export { read } from "./other.ts";`,
+      [],
+    ],
+    [
+      "a private function with inline annotations",
+      `const read = (xs: number[]): number[] => xs;`,
+      [],
+    ],
+    [
+      "a private function inside an exported parameter default",
+      `export function read(f = (xs: number[]): number[] => xs) { return f; }`,
+      [],
+    ],
+    [
+      "readonly signatures with nested callable positions",
+      `export function read(input: { readonly xs: readonly number[]; handler: (items: number[]) => { value: number } }): readonly [number] { return [input.xs.length]; }`,
+      [],
+    ],
+    [
+      "an annotated public alias to a private implementation",
+      `function read(xs: number[]) { return xs; }
+      export const publicRead: (xs: number[]) => number[] = read;`,
+      ["number[]", "number[]"],
+    ],
+    [
+      "a prelude export",
+      `// @light-fp prelude
+      export function read(xs: number[]): number[] { return xs; }`,
+      [],
+    ],
+  ] as const
+) {
+  Deno.test(`readonly-data: ${name}`, () => {
+    assertEquals<readonly string[]>(
+      diagnosticsFor("readonly-data", source).map((diagnostic) =>
+        source.slice(...diagnostic.range)
+      ).toSorted(),
+      expected,
+    );
+  });
+}
+
+Deno.test("readonly-data: an adapter export stays outside the data policy", () => {
+  const source = `export function read(xs: number[]): number[] { return xs; }`;
+  assertEquals(diagnosticsFor("readonly-data", source, ADAPTER), []);
+});
+
+Deno.test("readonly-data: a readonly public view can have a writable alias", async () => {
+  const source =
+    `export function read(value: { readonly count: number }): number {
+    const writable: { count: number } = value;
+    writable.count = 2;
+    return value.count;
+  }`;
+  assertEquals(diagnosticsFor("readonly-data", source), []);
+  const result = await checkCompiler(source);
+  assertEquals(result.ok, true, result.stderr);
 });
 
 Deno.test("readonly-data: callable annotations stay outside the data policy", () => {
@@ -239,8 +363,13 @@ Deno.test("readonly-data: the redundant wrapper respects the layer and callable 
     redundantWrapper(
       `export const f = (input: Readonly<{ a: string }>) => input;`,
     ),
+    1,
+    "exported parameter annotations use the data policy",
+  );
+  assertEquals(
+    redundantWrapper(`const f = (input: Readonly<{ a: string }>) => input;`),
     0,
-    "parameter annotations are outside the data policy",
+    "private parameter annotations stay outside the data policy",
   );
   assertEquals(
     redundantWrapper(`type H = (input: Readonly<{ a: string }>) => void;`),

@@ -328,8 +328,8 @@ check("readonly-data", [
     expect: silent,
   },
   {
-    name: "a parameter annotation is the declared budget",
-    source: `export const f = (xs: string[]) => xs.length;`,
+    name: "a readonly exported parameter passes",
+    source: `export const f = (xs: readonly string[]) => xs.length;`,
     expect: silent,
   },
   {
