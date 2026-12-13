@@ -5,6 +5,7 @@ export const expectedExampleDiagnostics: Readonly<
 > = {
   "adapters/auth.ts": [],
   "adapters/http.ts": [],
+  "adapters/managed_effect.ts": [],
   "adapters/persistence.ts": [],
   "adapters/side.ts": [],
   "domain/api_orchestration.bad.ts": [
@@ -96,6 +97,7 @@ export const expectedExampleDiagnostics: Readonly<
     "light-fp/readonly-data",
   ],
   "domain/effect_composition.good.ts": [],
+  "domain/managed_effect.good.ts": [],
   "domain/persistence.bad.ts": [
     "light-fp/ambient-names",
     "light-fp/ambient-names",
