@@ -373,6 +373,73 @@ check("no-oo", [
     expect: fires("no-oo"),
   },
   {
+    name: "a then field in an object literal",
+    source: `export const a = { then: 1 };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a string-keyed toJSON field",
+    source: `export const a = { "toJSON": (): string => "x" };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a valueOf method signature in a type literal",
+    source: `export type M = { valueOf(): number };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a toString property signature in an interface",
+    source: `export interface M { readonly toString: () => string }`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a __proto__ field",
+    source: `export const a = { __proto__: base };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a string-keyed __proto__ field",
+    source: `export const a = { "__proto__": base };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "an accessor signature in a type",
+    source: `export type G = { get x(): number };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "the prelude refuses a then field",
+    source: `// @light-fp prelude\nexport const a = { then: 1 };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "destructuring then is not a hook field",
+    source:
+      `export const f = (x: unknown) => { const { then } = x; return then; };`,
+    expect: silent,
+  },
+  {
+    name: "calling x.then is not a hook field",
+    source: `export const f = (x: unknown, g: unknown) => { x.then(g); };`,
+    expect: silent,
+  },
+  {
+    name: "thenBranch is not a hook field",
+    source: `export const a = { thenBranch: 1 };`,
+    expect: silent,
+  },
+  {
+    name: "a computed key belongs to record-forms",
+    source: `export const a = { [k]: 1 };`,
+    expect: silent,
+  },
+  {
+    name: "ambient declarations may name hooks and accessors",
+    source:
+      `declare global { interface X { then(): void; get y(): number } }\nexport {};`,
+    expect: silent,
+  },
+  {
     name: "a tagged union is the replacement",
     source: `type S = { readonly _tag: "Open" } | { readonly _tag: "Shut" };`,
     expect: silent,
@@ -380,6 +447,12 @@ check("no-oo", [
   {
     name: "adapters may use classes",
     source: `export class A {}`,
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "adapters may use a then field",
+    source: `export const a = { then: 1 };`,
     filename: ADAPTER,
     expect: silent,
   },

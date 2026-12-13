@@ -2,6 +2,30 @@
 // void callback and is driven by mutation it does not own.
 import { layerOf } from "../layer.ts";
 
+const HOOK_KEYS: ReadonlySet<string> = new Set([
+  "valueOf",
+  "toString",
+  "toJSON",
+  "then",
+]);
+
+const PLAIN_RECORD_HINT =
+  "Build a plain record with explicit fields, and expose behavior as functions.";
+
+/** The name of a non-computed identifier key or string-literal key. */
+const staticKeyName = (
+  node:
+    | Deno.lint.Property
+    | Deno.lint.TSPropertySignature
+    | Deno.lint.TSMethodSignature,
+): string | undefined => {
+  if (node.computed) return undefined;
+  if (node.key.type === "Identifier") return node.key.name;
+  return node.key.type === "Literal" && typeof node.key.value === "string"
+    ? node.key.value
+    : undefined;
+};
+
 const MODEL_HINT =
   "Model data as a `type`, behavior as functions, and variants as a tagged union.";
 
@@ -9,7 +33,9 @@ const MODEL_HINT =
  * `light-fp/no-oo`: the domain keeps data and behavior apart. Reports
  * non-ambient class declarations and class expressions, `this`, `enum`,
  * non-ambient `namespace`, decorators, parameter properties, and object-literal
- * `get` and `set` accessors.
+ * `get` and `set` accessors, the keys `valueOf`, `toString`, `toJSON`, and
+ * `then` in records and types, accessor signatures in types, and `__proto__`
+ * keys.
  */
 export const noOo: Deno.lint.Rule = {
   create(context) {
@@ -33,6 +59,27 @@ export const noOo: Deno.lint.Rule = {
         node,
         "Classes bundle data with behavior, which the domain keeps apart.",
       );
+    };
+
+    const reportHook = (
+      node:
+        | Deno.lint.Property
+        | Deno.lint.TSPropertySignature
+        | Deno.lint.TSMethodSignature,
+    ) => {
+      const name = staticKeyName(node);
+      if (name === undefined || !HOOK_KEYS.has(name)) return;
+      report(
+        node,
+        `A \`${name}\` field makes an operator call a hidden function.`,
+        "Give the conversion its own function name, and call it where the value is converted.",
+      );
+    };
+
+    const reportSignature = (
+      node: Deno.lint.TSPropertySignature | Deno.lint.TSMethodSignature,
+    ) => {
+      if (!inAmbientDeclaration(node)) reportHook(node);
     };
 
     return {
@@ -82,12 +129,39 @@ export const noOo: Deno.lint.Rule = {
       },
 
       Property(node) {
-        if (node.kind !== "get" && node.kind !== "set") return;
-        report(
-          node,
-          "An accessor hides computation behind what looks like a field.",
-          "Expose a plain function so the cost of the call is visible at the call site.",
-        );
+        if (node.kind === "get" || node.kind === "set") {
+          report(
+            node,
+            "An accessor hides computation behind what looks like a field.",
+            "Expose a plain function so the cost of the call is visible at the call site.",
+          );
+          return;
+        }
+        if (node.parent.type !== "ObjectExpression") return;
+        if (staticKeyName(node) === "__proto__") {
+          report(
+            node,
+            "A `__proto__` field gives the record a hidden parent.",
+            PLAIN_RECORD_HINT,
+          );
+          return;
+        }
+        reportHook(node);
+      },
+
+      TSPropertySignature: reportSignature,
+
+      TSMethodSignature(node) {
+        if (node.kind === "get" || node.kind === "set") {
+          if (inAmbientDeclaration(node)) return;
+          report(
+            node,
+            "An accessor signature hides computation behind what looks like a field.",
+            PLAIN_RECORD_HINT,
+          );
+          return;
+        }
+        reportSignature(node);
       },
     };
   },

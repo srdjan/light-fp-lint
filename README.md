@@ -377,12 +377,19 @@ Reports non-ambient class declarations and class expressions, `this`, `enum`,
 non-ambient `namespace`, decorators, parameter properties, and object-literal
 `get`/`set` accessors.
 
+It also reports the keys `valueOf`, `toString`, `toJSON`, and `then` in records
+and types. Operators, `JSON.stringify`, and `await` call these fields without a
+visible call. It reports accessor signatures in types and `__proto__` keys in
+records. Ambient declarations stay exempt.
+
 ```ts
 export class CartService {
   add(i: Item) {
     this.items.push(i);
   }
 } // reported
+export const price = { cents: 100, valueOf: (): number => 100 }; // reported
+export const toCents = (m: Money): number => m.cents; // fine
 export function addItem(cart: Cart, item: Item): Cart {
   return { ...cart, items: [...cart.items, item] };
 } // fine
