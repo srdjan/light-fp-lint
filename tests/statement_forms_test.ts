@@ -127,6 +127,31 @@ check("statement-forms", [
       `function f(xs: readonly number[]): void { for (const i of xs.keys()) { run(i); } }`,
     expect: silent,
   },
+  {
+    name: "a for await of loop",
+    source:
+      `async function f(xs: AsyncIterable<number>): Promise<void> { for await (const x of xs) { run(x); } }`,
+    expect: fires("statement-forms"),
+  },
+  {
+    name: "a plain for of loop beside the for await case is fine",
+    source:
+      `function f(xs: readonly number[]): void { for (const x of xs) { run(x); } }`,
+    expect: silent,
+  },
+  {
+    name: "a for await of loop in an adapter file is fine",
+    source:
+      `async function f(xs: AsyncIterable<number>): Promise<void> { for await (const x of xs) { run(x); } }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "a for await of loop in a prelude file is fine",
+    source:
+      `// @light-fp prelude\nasync function f(xs: AsyncIterable<number>): Promise<void> { for await (const x of xs) { run(x); } }`,
+    expect: silent,
+  },
   // Labels.
   {
     name: "a labeled statement reports once, not for its break",

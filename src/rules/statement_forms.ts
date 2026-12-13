@@ -342,6 +342,16 @@ export const statementForms: Deno.lint.Rule = {
         });
       },
 
+      ForOfStatement(node) {
+        if (!node.await) return;
+        context.report({
+          node,
+          message: "`for await` awaits a hidden iterator call on every pass.",
+          hint:
+            "Collect the items in an adapter, or pass each item to a pure step function.",
+        });
+      },
+
       CallExpression(node) {
         const callee = node.callee;
         if (callee.type !== "MemberExpression") return;

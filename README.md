@@ -535,14 +535,15 @@ object method belongs to `record-forms`, and a class method belongs to `no-oo`.
 Domain code branches with `if`/`else` or a return-terminating `switch`, and
 iterates a finite collection with `for...of`.
 
-| Refused form                                                         | Write instead                                              | ZTS code |
-| -------------------------------------------------------------------- | ---------------------------------------------------------- | -------- |
-| A `switch` with fallthrough or a non-returning case                  | End every case group with an unconditional return          | ZTS001   |
-| `while`, `do...while`                                                | Iterate a finite collection with `for...of`                | ZTS001   |
-| A C-style `for (let i = 0; ...; ...)`                                | `for (const x of xs)`, or `for (const i of xs.keys())`     | ZTS001   |
-| `for (const k in record)`                                            | `for (const key of Object.keys(record))`                   | ZTS001   |
-| A labeled statement, `outer: for (...)`                              | A conditional, or move the loop into a function and return | ZTS001   |
-| A `for...of` body that changes the collection that the loop iterates | Read one collection and build the changed one separately   | ZTS622   |
+| Refused form                                                         | Write instead                                                  | ZTS code |
+| -------------------------------------------------------------------- | -------------------------------------------------------------- | -------- |
+| A `switch` with fallthrough or a non-returning case                  | End every case group with an unconditional return              | ZTS001   |
+| `while`, `do...while`                                                | Iterate a finite collection with `for...of`                    | ZTS001   |
+| A C-style `for (let i = 0; ...; ...)`                                | `for (const x of xs)`, or `for (const i of xs.keys())`         | ZTS001   |
+| `for (const k in record)`                                            | `for (const key of Object.keys(record))`                       | ZTS001   |
+| A labeled statement, `outer: for (...)`                              | A conditional, or move the loop into a function and return     | ZTS001   |
+| `for await (const x of xs)`                                          | Read the stream in an adapter, and pass an array to the domain | ZTS001   |
+| A `for...of` body that changes the collection that the loop iterates | Read one collection and build the changed one separately       | ZTS622   |
 
 Empty labels may group into the next returning case body. The final label must
 have a body, every non-empty body must end in a structural return, and no
