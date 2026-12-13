@@ -60,54 +60,47 @@ const isPlainName = (text: string): boolean =>
     char === "_" || char === "$" || (index > 0 && char >= "0" && char <= "9")
   );
 
-const OPENERS = "[{(";
-const CLOSERS = "]})";
+// Skip comments and quoted text before reading array-pattern separators.
+const slotToken =
+  /\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`$\\]|\$(?!\{))*`/y;
 
-/** The comma-separated slots of a list's inner text, split at depth zero. */
-const topLevelSlots = (inner: string): readonly string[] => {
+/** The top-level array slots, excluding any annotation after the pattern. */
+const arraySlots = (text: string): readonly string[] => {
+  if (!text.startsWith("[")) return [];
   const slots: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let index = 0; index < inner.length; index++) {
-    const char = inner.charAt(index);
-    if (OPENERS.includes(char)) depth++;
-    if (CLOSERS.includes(char)) depth--;
-    if (char === "," && depth === 0) {
-      slots.push(inner.slice(start, index));
-      start = index + 1;
+  let depth = 1;
+  let slot = "";
+  for (let index = 1; index < text.length; index++) {
+    const char = text.charAt(index);
+    if ("/\"'`".includes(char)) {
+      slotToken.lastIndex = index;
+      const token = slotToken.exec(text)?.[0];
+      // A slash or a template substitution can contain syntax this recovery
+      // does not read. Keep only the slots whose boundary is already known.
+      if (token === undefined) return slots;
+      slot += token.startsWith("/") ? " " : token;
+      index = slotToken.lastIndex - 1;
+      continue;
+    }
+    if ("[{(".includes(char)) depth++;
+    if ("]})".includes(char)) depth--;
+    if (depth === 0) return [...slots, slot];
+    if (char === "<") return slots;
+    if (depth === 1 && char === ",") {
+      slots.push(slot);
+      slot = "";
+    } else {
+      slot += char;
     }
   }
-  slots.push(inner.slice(start));
   return slots;
 };
 
-/**
- * The text between a leading `[` and the bracket that closes it. A type
- * annotation or a default value after the pattern is not part of it.
- */
-const bracketInner = (text: string): string | undefined => {
-  if (!text.startsWith("[")) return undefined;
-  let depth = 0;
-  for (let index = 0; index < text.length; index++) {
-    const char = text.charAt(index);
-    if (OPENERS.includes(char)) depth++;
-    if (CLOSERS.includes(char)) depth--;
-    if (depth === 0) return text.slice(1, index);
-  }
-  return undefined;
-};
-
-/**
- * The names one array-pattern slot declares, read from its source text: a
- * plain name, a rest name, a name with a default, or a nested array pattern.
- * An object pattern or any other shape yields no name, so a misread slot can
- * only add a report, never hide one.
- */
+/** Read a name, a rest name, a defaulted name, or a nested array pattern. */
 const slotNames = (slot: string): readonly string[] => {
   const text = slot.trim();
   if (text.startsWith("...")) return slotNames(text.slice(3));
-  const nested = bracketInner(text);
-  if (nested !== undefined) return topLevelSlots(nested).flatMap(slotNames);
+  if (text.startsWith("[")) return arraySlots(text).flatMap(slotNames);
   const equals = text.indexOf("=");
   const name = equals === -1 ? text : text.slice(0, equals).trim();
   return isPlainName(name) ? [name] : [];
@@ -133,11 +126,8 @@ export const patternNames = (
     const kept = node.elements.flatMap((element) =>
       patternNames(element, textOf)
     );
-    const inner = textOf === undefined
-      ? undefined
-      : bracketInner(textOf(node).trim());
-    if (inner === undefined) return kept;
-    const dropped = topLevelSlots(inner).slice(node.elements.length);
+    if (textOf === undefined) return kept;
+    const dropped = arraySlots(textOf(node).trim()).slice(node.elements.length);
     return [...kept, ...dropped.flatMap(slotNames)];
   }
   if (node.type === "ObjectPattern") {
@@ -169,68 +159,142 @@ export const isFlatShorthandObjectPattern = (
     property.key.type === "Identifier" && property.value.type === "Identifier"
   );
 
-/**
- * The names a file binds itself: imports, variable declarators, function and
- * class names, parameters, catch parameters, and enum, namespace, and import
- * alias names. A global name that appears here is shadowed, not ambient.
- */
-export const localBindings = (
+const collectBindings = (
   sourceCode: Deno.lint.SourceCode,
-): ReadonlySet<string> => {
-  const names = new Set<string>();
+  addName: (scope: SyntaxNode, name: string) => void,
+  includeTypeImports: boolean,
+): void => {
   const visited = new Set<SyntaxNode>();
   const textOf = (pattern: Deno.lint.ArrayPattern): string =>
     sourceCode.getText(pattern);
 
-  const addPattern = (node: SyntaxNode | null): void => {
-    for (const name of patternNames(node, textOf)) names.add(name);
+  const add = (scope: SyntaxNode, pattern: SyntaxNode | null): void => {
+    for (const name of patternNames(pattern, textOf)) {
+      addName(scope, name);
+    }
   };
 
-  const visit = (value: unknown): void => {
+  const visit = (
+    value: unknown,
+    scope: SyntaxNode,
+    variableScope: SyntaxNode,
+  ): void => {
     if (Array.isArray(value)) {
-      for (const item of value) visit(item);
+      for (const item of value) visit(item, scope, variableScope);
       return;
     }
     if (!isNode(value) || visited.has(value)) return;
     visited.add(value);
 
-    if (
-      value.type === "ImportSpecifier" ||
-      value.type === "ImportDefaultSpecifier" ||
-      value.type === "ImportNamespaceSpecifier"
-    ) {
-      names.add(value.local.name);
-    } else if (value.type === "VariableDeclarator") {
-      addPattern(value.id);
-    } else if (value.type === "FunctionDeclaration") {
-      if (value.id) names.add(value.id.name);
-      for (const parameter of value.params) addPattern(parameter);
-    } else if (
-      value.type === "ClassDeclaration" || value.type === "ClassExpression" ||
-      value.type === "TSEnumDeclaration" ||
-      value.type === "TSDeclareFunction" ||
-      value.type === "TSImportEqualsDeclaration"
-    ) {
-      if (value.id) names.add(value.id.name);
-    } else if (value.type === "TSModuleDeclaration") {
-      if (value.id.type === "Identifier") names.add(value.id.name);
-    } else if (value.type === "CatchClause") {
-      addPattern(value.param);
-    } else if (
-      value.type === "FunctionExpression" ||
-      value.type === "ArrowFunctionExpression"
-    ) {
-      if (value.type === "FunctionExpression" && value.id) {
-        names.add(value.id.name);
-      }
-      for (const parameter of value.params) addPattern(parameter);
+    switch (value.type) {
+      case "ImportDeclaration":
+        if (includeTypeImports || value.importKind === "value") {
+          for (const specifier of value.specifiers) {
+            if (
+              includeTypeImports || specifier.type !== "ImportSpecifier" ||
+              specifier.importKind === "value"
+            ) {
+              add(scope, specifier.local);
+            }
+          }
+        }
+        break;
+      case "TSImportEqualsDeclaration":
+        if (includeTypeImports || value.importKind === "value") {
+          add(scope, value.id);
+        }
+        break;
+      case "VariableDeclaration":
+        for (const declarator of value.declarations) {
+          add(value.kind === "var" ? variableScope : scope, declarator.id);
+        }
+        break;
+      case "TSDeclareFunction":
+      case "TSEnumDeclaration":
+        add(scope, value.id);
+        break;
+      case "TSModuleDeclaration":
+        if (value.id.type === "Identifier") add(scope, value.id);
+        break;
+      case "FunctionDeclaration":
+        add(scope, value.id);
+        // Falls through to the parameter scope shared by all functions.
+      case "FunctionExpression":
+      case "ArrowFunctionExpression":
+        scope = value;
+        if (value.type !== "ArrowFunctionExpression") add(scope, value.id);
+        for (const parameter of value.params) add(scope, parameter);
+        variableScope = value.body ?? value;
+        break;
+      case "ClassDeclaration":
+        add(scope, value.id);
+        // Falls through to the scope for a class's own name.
+      case "ClassExpression":
+        scope = value;
+        add(scope, value.id);
+        break;
+      case "CatchClause":
+        scope = value;
+        add(scope, value.param);
+        break;
+      case "SwitchStatement":
+        visit(value.discriminant, scope, variableScope);
+        scope = value;
+        break;
+      case "BlockStatement":
+      case "ForStatement":
+      case "ForInStatement":
+      case "ForOfStatement":
+        scope = value;
+        break;
+      case "StaticBlock":
+      case "TSModuleBlock":
+        scope = value;
+        variableScope = value;
+        break;
     }
 
     for (const child of childValuesOf(value)) {
-      visit(child);
+      visit(child, scope, variableScope);
     }
   };
 
-  visit(sourceCode.ast);
+  const ast = sourceCode.ast;
+  visit(ast, ast, ast);
+};
+
+/** Collects names for the file-wide check in `record-forms`. */
+export const localBindings = (
+  sourceCode: Deno.lint.SourceCode,
+): ReadonlySet<string> => {
+  const names = new Set<string>();
+  collectBindings(sourceCode, (_scope, name) => names.add(name), true);
   return names;
+};
+
+/** Returns whether an identifier resolves to a value declared in this file. */
+export const valueBindingQuery = (
+  sourceCode: Deno.lint.SourceCode,
+): (node: Deno.lint.Identifier) => boolean => {
+  const scopes = new WeakMap<SyntaxNode, Set<string>>();
+  collectBindings(sourceCode, (scope, name) => {
+    const names = scopes.get(scope) ?? new Set<string>();
+    names.add(name);
+    scopes.set(scope, names);
+  }, false);
+  return (node) => {
+    let child: SyntaxNode = node;
+    while (
+      child.type !== "Program" && child.type !== "Line" &&
+      child.type !== "Block"
+    ) {
+      const parent: SyntaxNode = child.parent;
+      if (
+        (parent.type !== "SwitchStatement" || parent.discriminant !== child) &&
+        scopes.get(parent)?.has(node.name)
+      ) return true;
+      child = parent;
+    }
+    return false;
+  };
 };

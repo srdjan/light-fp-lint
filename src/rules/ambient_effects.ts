@@ -1,6 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { localBindings, memberName } from "../ast.ts";
+import { memberName, valueBindingQuery } from "../ast.ts";
 import { layerOf } from "../layer.ts";
 
 /** Ambient objects the domain must never reach. */
@@ -55,9 +55,6 @@ const AMBIENT_CONSTRUCTORS: Readonly<Record<string, string>> = {
   BroadcastChannel: "a Channel capability",
 };
 
-const nameOf = (node: Deno.lint.Node | null | undefined): string | undefined =>
-  node && node.type === "Identifier" ? node.name : undefined;
-
 const firstCapability = (
   capabilities: Readonly<Record<string, string>> | undefined,
 ): string | undefined => capabilities && Object.values(capabilities)[0];
@@ -80,7 +77,7 @@ export const noAmbientEffects: Deno.lint.Rule = {
   create(context) {
     if (layerOf(context.filename, context.sourceCode) === "adapter") return {};
 
-    const local = localBindings(context.sourceCode);
+    const isBound = valueBindingQuery(context.sourceCode);
 
     const report = (node: Deno.lint.Node, what: string, capability: string) => {
       context.report({
@@ -93,10 +90,8 @@ export const noAmbientEffects: Deno.lint.Rule = {
 
     const unboundNameOf = (
       node: Deno.lint.Node | null | undefined,
-    ): string | undefined => {
-      const name = nameOf(node);
-      return name && !local.has(name) ? name : undefined;
-    };
+    ): string | undefined =>
+      node?.type === "Identifier" && !isBound(node) ? node.name : undefined;
 
     const isAliasPosition = (node: Deno.lint.Identifier): boolean => {
       const parent = context.sourceCode.getAncestors(node).at(-1);
@@ -108,11 +103,9 @@ export const noAmbientEffects: Deno.lint.Rule = {
       }
       if (parent.type === "ExportSpecifier") {
         const declaration = context.sourceCode.getAncestors(parent).at(-1);
-        if (
-          declaration?.type === "ExportNamedDeclaration" &&
-          declaration.source !== null
-        ) return false;
-        return parent.local === node;
+        return declaration?.type === "ExportNamedDeclaration" &&
+          declaration.source === null && declaration.exportKind === "value" &&
+          parent.exportKind === "value" && parent.local === node;
       }
       return false;
     };
@@ -144,7 +137,7 @@ export const noAmbientEffects: Deno.lint.Rule = {
       },
 
       Identifier(node) {
-        if (local.has(node.name) || !isAliasPosition(node)) return;
+        if (!isAliasPosition(node) || isBound(node)) return;
         const capability = capabilityOf(node.name);
         if (capability) report(node, `\`${node.name}\``, capability);
       },

@@ -452,6 +452,49 @@ check("ambient-names", [
     expect: silent,
   },
   {
+    name: "a sibling JSON parameter cannot hide global JSON.parse",
+    source:
+      `const local = (JSON: { parse: (x: string) => number }): number => JSON.parse("1"); export const parsed = JSON.parse("1");`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "a type-only import does not bind a value",
+    source:
+      `import type { helper } from "./other.ts"; export const a = helper(1);`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "a type-only individual import specifier does not bind a value",
+    source:
+      `import { type JSON, helper } from "./other.ts"; export const a = helper(JSON.parse("1"));`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "a function body binding is invisible in its default parameter",
+    source:
+      `export function f(x = helper()): number { const helper = () => 1; return x + helper(); }`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name:
+      "an annotated parameter binds values in defaults and nested functions",
+    source:
+      `export function f({ helper }: { readonly helper: () => number }, x = helper()): number { const inner = (): number => helper(); return x + inner(); }`,
+    expect: silent,
+  },
+  {
+    name: "a commented name after an array hole is a binding",
+    source:
+      `export const second = ([, /* before */ value /* after */]: readonly [string, number]): number => value;`,
+    expect: silent,
+  },
+  {
+    name: "quoted text in a dropped default cannot create a binding",
+    source:
+      `export function f(pair: readonly [number, string]): unknown { const [, value = ", helper = 1"] = pair; return [value, helper]; }`,
+    expect: fires("ambient-names"),
+  },
+  {
     name: "another object with a parse member is fine",
     source:
       `import { parser } from "./other.ts"; export const a = parser.parse("1");`,

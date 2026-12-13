@@ -1,6 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { localBindings, memberName } from "../ast.ts";
+import { memberName, type SyntaxNode, valueBindingQuery } from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 /** The only global names that domain code may read without a binding. */
@@ -22,10 +22,46 @@ const ALLOWED_NAMES: readonly string[] = [
 ];
 
 /**
- * Whether the identifier reads or writes a value. Declared names are in the
- * file's local bindings and need no check here. This function excludes the
- * other names that are not value references: member properties, keys, labels,
- * import and export names, meta properties, and every name inside a type.
+ * Whether a pattern declares a name. A computed key, default expression, and
+ * assignment target can refer to values, even inside destructuring.
+ */
+const isBindingPosition = (node: SyntaxNode): boolean => {
+  if (
+    node.type === "Program" || node.type === "Line" || node.type === "Block"
+  ) {
+    return false;
+  }
+  const parent = node.parent;
+  switch (parent.type) {
+    case "VariableDeclarator":
+    case "ClassDeclaration":
+    case "ClassExpression":
+      return parent.id === node;
+    case "FunctionDeclaration":
+    case "FunctionExpression":
+      if (parent.id === node) return true;
+      // Falls through to the parameter check shared by all functions.
+    case "ArrowFunctionExpression":
+      return parent.params.some((parameter) => parameter === node);
+    case "CatchClause":
+      return parent.param === node;
+    case "AssignmentPattern":
+      return parent.left === node && isBindingPosition(parent);
+    case "Property":
+      return parent.value === node && isBindingPosition(parent);
+    case "ArrayPattern":
+    case "ObjectPattern":
+    case "RestElement":
+    case "TSParameterProperty":
+      return isBindingPosition(parent);
+    default:
+      return false;
+  }
+};
+
+/**
+ * Whether the identifier reads or writes a value. Declarations, keys, labels,
+ * import and export names, meta properties, and types do not read values.
  */
 const isValueReference = (node: Deno.lint.Identifier): boolean => {
   const parent = node.parent;
@@ -47,6 +83,7 @@ const isValueReference = (node: Deno.lint.Identifier): boolean => {
       const declaration = parent.parent;
       return parent.local === node &&
         declaration.type === "ExportNamedDeclaration" &&
+        declaration.exportKind === "value" && parent.exportKind === "value" &&
         declaration.source === null;
     }
     case "LabeledStatement":
@@ -78,12 +115,14 @@ export const ambientNames: Deno.lint.Rule = {
   create(context) {
     if (!isDomain(context.filename, context.sourceCode)) return {};
 
-    const local = localBindings(context.sourceCode);
+    const isBound = valueBindingQuery(context.sourceCode);
 
     return {
       Identifier(node) {
-        if (ALLOWED_NAMES.includes(node.name) || local.has(node.name)) return;
-        if (!isValueReference(node)) return;
+        if (ALLOWED_NAMES.includes(node.name) || !isValueReference(node)) {
+          return;
+        }
+        if (isBindingPosition(node) || isBound(node)) return;
         context.report({
           node,
           message:
@@ -94,7 +133,7 @@ export const ambientNames: Deno.lint.Rule = {
 
       MemberExpression(node) {
         if (node.object.type !== "Identifier") return;
-        if (node.object.name !== "JSON" || local.has("JSON")) return;
+        if (node.object.name !== "JSON" || isBound(node.object)) return;
         if (memberName(node) !== "parse") return;
         context.report({
           node,
