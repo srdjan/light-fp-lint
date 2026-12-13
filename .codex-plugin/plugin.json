@@ -1,6 +1,6 @@
 {
   "name": "light-fp",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "description": "Runs the Light FP lint gate when Codex stops.",
   "hooks": "./hooks/hooks.json"
 }
