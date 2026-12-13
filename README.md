@@ -46,7 +46,7 @@ Use the three checks together.
 | ------------ | -------------------------------------------------- |
 | `deno lint`  | The syntax and local bindings that the rules cover |
 | `deno check` | Assignability, return types, and `never` witnesses |
-| `deno test`  | Project coverage, import policy, and behavior      |
+| `deno test`  | Behavior through the project tests                 |
 
 ## Quick start
 
@@ -166,11 +166,13 @@ the graph task explicitly when changing dependency boundaries.
 For another Deno project, use `tools/project_inventory.ts` and
 `tools/project_graph_test.ts` as working references. Set the roots in
 `projectFiles` from the filesystem and a declared inventory. Give `checkGraph`
-the directory that contains the project config and an allowlist of exact
-external runtime identities. Keep this in a `deno test` task so the source-layer
-checks can use `Deno.lint.runPlugin`. Measure the check on the intended scope
-before enabling it in CI. The graph follows declared runtime dependencies.
-Callback effects and trusted package behavior require separate evidence.
+the directory that contains `deno.json` and an allowlist of exact external
+runtime identities. Adjust the config path for a project that uses a different
+filename. The resolver uses the project's frozen lockfile policy. Keep this in a
+`deno test` task so the source-layer checks can use `Deno.lint.runPlugin`.
+Measure the check on the intended scope before enabling it in CI. The graph
+follows declared runtime dependencies. Callback effects and trusted package
+behavior require separate evidence.
 
 The repository example in `examples/src/domain/managed_effect.good.ts` shows how
 to use these checks together. `parseSignup` validates `unknown` input and copies

@@ -1,4 +1,4 @@
-// @light-fp adapter -- the project gate reads the filesystem and Deno's lint AST.
+// @light-fp adapter
 import { join, relative, resolve } from "node:path";
 import { type Layer, layerOf, readPragma, toPosix } from "../src/layer.ts";
 import { requireIgnoreReason } from "../src/rules/require_ignore_reason.ts";
@@ -21,8 +21,14 @@ export async function projectFiles(root: string): Promise<{
   readonly source: readonly string[];
   readonly examples: readonly string[];
 }> {
-  const sourceRoot = resolve(root, "src");
-  const examplesRoot = resolve(root, "examples/src");
+  const checkout = await Deno.realPath(root);
+  const sourceRoot = resolve(checkout, "src");
+  const examplesRoot = resolve(checkout, "examples/src");
+  for (const path of [sourceRoot, examplesRoot]) {
+    if (await Deno.realPath(path) !== path) {
+      throw new Error(`Unexpected symbolic link in project root: ${path}`);
+    }
+  }
   const [source, examples] = await Promise.all([
     filesUnder(sourceRoot),
     filesUnder(examplesRoot),

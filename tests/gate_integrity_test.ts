@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { cp } from "node:fs/promises";
+import { cp, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import plugin from "../src/mod.ts";
@@ -254,6 +254,21 @@ Deno.test("gate integrity: project coverage and strict CLI in a tree without Git
       assertStringIncludes(
         result.text,
         "examples/deno.json: the Light FP activation probe did not report light-fp/no-throw.",
+      );
+    });
+
+    await test.step("rejects an example root below a linked directory", async () => {
+      const examples = join(root, "examples");
+      const target = join(root, "linked-examples");
+      await Deno.rename(examples, target);
+      await symlink(target, examples, "junction");
+      const result = await run();
+      await Deno.remove(examples);
+      await Deno.rename(target, examples);
+      assertEquals(result.code, 1, result.text);
+      assertStringIncludes(
+        result.text,
+        `Unexpected symbolic link in project root: ${join(examples, "src")}`,
       );
     });
 
