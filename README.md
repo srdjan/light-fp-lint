@@ -272,6 +272,10 @@ access such as `Date["now"]`. Constructors cover zero-argument `new Date()`,
 `new WebSocket`, `new Worker`, `new XMLHttpRequest`, `new EventSource`, and
 `new BroadcastChannel`.
 
+The rule also reports `import.meta`. It reads the module location, the
+entry-point flag, and host extensions without a parameter. `new.target` stays
+allowed.
+
 A local value binding or value import can shadow an ambient name within its
 scope. A sibling declaration or type-only import leaves the ambient read
 visible.
@@ -671,10 +675,10 @@ The allowlist has fourteen names: `Array`, `Boolean`, `Date`, `JSON`, `Math`,
 `Infinity`, and `Promise`. A name is bound when the file declares it as a
 variable, function, class, enum, namespace, parameter, catch parameter, or
 import. The rule checks value positions only. A member property, an object key,
-a label, an import or export name, `import.meta`, `new.target`, and every name
-inside a type stay allowed. `JSON.stringify` stays allowed. `console.log` and
-`fetch()` also report under `no-ambient-effects`, because each rule gives its
-own reason.
+a label, an import or export name, `new.target`, and every name inside a type
+stay allowed. `JSON.stringify` stays allowed. `console.log` and `fetch()` also
+report under `no-ambient-effects`, because each rule gives its own reason.
+`import.meta` reports under `no-ambient-effects` only.
 
 ## Suppressing a rule
 

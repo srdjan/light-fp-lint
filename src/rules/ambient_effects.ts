@@ -107,6 +107,17 @@ export const noAmbientEffects: Deno.lint.Rule = {
     };
 
     return {
+      MetaProperty(node) {
+        if (node.meta.name !== "import") return;
+        context.report({
+          node,
+          message:
+            "`import.meta` reads the host environment without a parameter.",
+          hint:
+            "Read it in an adapter, and pass the value to the domain as a parameter.",
+        });
+      },
+
       MemberExpression(node) {
         const object = unboundNameOf(node.object);
         if (!object) return;

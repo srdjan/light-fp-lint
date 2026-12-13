@@ -120,6 +120,34 @@ check("pure-module", [
 ]);
 
 check("no-ambient-effects", [
+  // import.meta reads the host environment without a parameter.
+  {
+    name: "import.meta.url in a domain file",
+    source: `export function where(): string { return import.meta.url; }`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "import.meta.main in a domain file",
+    source: `export function isMain(): boolean { return import.meta.main; }`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "import.meta.url in a prelude file",
+    source:
+      `// @light-fp prelude\nexport function where(): string { return import.meta.url; }`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "import.meta.url in an adapter file",
+    source: `export function where(): string { return import.meta.url; }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "new.target beside import.meta stays silent",
+    source: `export function f(): boolean { return new.target === undefined; }`,
+    expect: silent,
+  },
   // B1: the old rule tested for a direct Program parent, so none of these fired.
   {
     name: "B1 Date.now in an exported const",
