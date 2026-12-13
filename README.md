@@ -614,14 +614,15 @@ getters and Proxy traps. A later overlapping field overwrites an earlier one by
 definition. The allowance covers syntax only. It does not guarantee purity or
 disjoint fields.
 
-| Refused form                                                          | Write instead                                            | ZTS code |
-| --------------------------------------------------------------------- | -------------------------------------------------------- | -------- |
-| A shorthand property, `{ value }`                                     | `{ value: value }`                                       | ZTS001   |
-| A method property, `{ run() {} }`                                     | A field that holds an arrow, `{ run: (x: T): R => ... }` | ZTS001   |
-| A computed key, `{ [k]: v }`                                          | A literal field name, or `Object.fromEntries`            | ZTS001   |
-| A numeric key, `{ 1: "a" }`                                           | A string key, or an array for dense indices              | ZTS001   |
-| A non-leading spread in a mixed literal, `{ x: 1, ...base }`          | One leading spread, `{ ...base, x: 1 }`                  | ZTS614   |
-| `Object.assign`, `Object.freeze`, `Object.isFrozen` (global `Object`) | Object spread, `{ ...base, key: value }`                 | ZTS001   |
+| Refused form                                                                                                   | Write instead                                                   | ZTS code |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | -------- |
+| A shorthand property, `{ value }`                                                                              | `{ value: value }`                                              | ZTS001   |
+| A method property, `{ run() {} }`                                                                              | A field that holds an arrow, `{ run: (x: T): R => ... }`        | ZTS001   |
+| A computed key, `{ [k]: v }`                                                                                   | A literal field name, or `Object.fromEntries`                   | ZTS001   |
+| A numeric key, `{ 1: "a" }`                                                                                    | A string key, or an array for dense indices                     | ZTS001   |
+| A non-leading spread in a mixed literal, `{ x: 1, ...base }`                                                   | One leading spread, `{ ...base, x: 1 }`                         | ZTS614   |
+| `Object.assign`, `Object.freeze`, `Object.isFrozen` (global `Object`)                                          | Object spread, `{ ...base, key: value }`                        | ZTS001   |
+| `Object.create`, `Object.setPrototypeOf`, `Object.defineProperty`, `Object.defineProperties` (global `Object`) | A plain record with explicit fields, and functions for behavior | ZTS201   |
 
 A getter and a setter belong to `no-oo`. A shorthand property or a spread in an
 object pattern belongs to `declaration-forms`. An array spread stays allowed.

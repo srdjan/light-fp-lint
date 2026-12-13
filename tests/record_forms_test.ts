@@ -233,6 +233,32 @@ check("record-forms", [
     expect: fires("record-forms"),
   },
   {
+    name: "Object.create",
+    source: `export const a = Object.create(null);`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "Object.setPrototypeOf",
+    source: `export const a = Object.setPrototypeOf({ x: 1 }, base);`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "Object.defineProperty",
+    source:
+      `export const a = Object.defineProperty({}, "x", { get: (): number => 1 });`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "Object.defineProperties",
+    source: `export const a = Object.defineProperties({}, descriptors);`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "Object.keys beside the prototype members is fine",
+    source: `export const a = Object.keys({ x: 1 });`,
+    expect: silent,
+  },
+  {
     name: "Object.assign through a computed string literal",
     source: `export const a = Object["assign"]({}, { x: 1 });`,
     expect: fires("record-forms"),

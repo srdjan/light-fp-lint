@@ -4,6 +4,12 @@ import { localBindings, memberName } from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 const OBJECT_MEMBERS: readonly string[] = ["assign", "freeze", "isFrozen"];
+const PROTOTYPE_MEMBERS: readonly string[] = [
+  "create",
+  "setPrototypeOf",
+  "defineProperty",
+  "defineProperties",
+];
 
 /**
  * `light-fp/record-forms`: domain code builds each record literal from explicit
@@ -80,12 +86,24 @@ export const recordForms: Deno.lint.Rule = {
         if (node.object.type !== "Identifier") return;
         if (node.object.name !== "Object" || local.has("Object")) return;
         const member = memberName(node);
-        if (member === undefined || !OBJECT_MEMBERS.includes(member)) return;
-        context.report({
-          node,
-          message: `\`Object.${member}\` mutates or freezes a record in place.`,
-          hint: "Use object spread, such as `{ ...base, key: value }`.",
-        });
+        if (member === undefined) return;
+        if (OBJECT_MEMBERS.includes(member)) {
+          context.report({
+            node,
+            message:
+              `\`Object.${member}\` mutates or freezes a record in place.`,
+            hint: "Use object spread, such as `{ ...base, key: value }`.",
+          });
+        }
+        if (PROTOTYPE_MEMBERS.includes(member)) {
+          context.report({
+            node,
+            message:
+              `\`Object.${member}\` builds a record with a hidden parent.`,
+            hint:
+              "Build a plain record with explicit fields, and expose behavior as functions.",
+          });
+        }
       },
     };
   },
