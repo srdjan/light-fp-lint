@@ -223,6 +223,74 @@ check("no-ambient-effects", [
 ]);
 
 check("no-throw", [
+  // Promise rejection, cleanup, and a catch in the middle of a chain.
+  {
+    name: "Promise.reject is a throw",
+    source:
+      `export function f(e: E): Promise<number> { return Promise.reject(e); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "Promise.reject through a computed string literal",
+    source:
+      `export function f(e: E): Promise<number> { return Promise["reject"](e); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "a local Promise binding may reject",
+    source:
+      `export function f(Promise: Rejecter, e: E): number { return Promise.reject(e); }`,
+    expect: silent,
+  },
+  {
+    name: "a finally call is hidden cleanup",
+    source:
+      `export function f(p: Promise<number>): Promise<number> { return p.finally(done); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "a catch that a later link continues",
+    source:
+      `export function f(p: Promise<number>): Promise<string> { return p.catch(fallback).then(show); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "two catches report only the continued one",
+    source:
+      `export function f(p: Promise<number>): Promise<number> { return p.catch(a).catch(b); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "a catch as the last link of a chain is fine",
+    source:
+      `export function f(p: Promise<number>): Promise<string> { return p.then(show).catch(fallback); }`,
+    expect: silent,
+  },
+  {
+    name: "a returned catch is fine",
+    source:
+      `export function f(p: Promise<number>): Promise<number> { return p.catch(fallback); }`,
+    expect: silent,
+  },
+  {
+    name: "an awaited catch is fine",
+    source:
+      `export async function f(p: Promise<number>): Promise<number> { return await p.catch(fallback); }`,
+    expect: silent,
+  },
+  {
+    name: "the prelude may reject and chain",
+    source:
+      `// @light-fp prelude\nexport function f(p: Promise<number>): Promise<number> { return p.catch(a).finally(b); }`,
+    expect: silent,
+  },
+  {
+    name: "an adapter may reject",
+    source:
+      `export function f(e: E): Promise<number> { return Promise.reject(e); }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
   {
     name: "throw is banned",
     source: `export const f = () => { throw new Error("x"); };`,

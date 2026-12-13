@@ -33,7 +33,8 @@ the rules enforce this syntactic contract:
   bare expression statement, call, or tagged template.
 - imports do not name a recognised adapter segment, and direct uses of the
   plugin's ambient-effect vocabulary are reported.
-- explicit `throw`, `try`, and discarded values are reported.
+- explicit `throw`, `try`, `Promise.reject`, `.finally`, a continued `.catch`,
+  and discarded values are reported.
 - data declarations and explicit exported function signatures use readonly data
   syntax.
 - `as` expressions are limited to `as const` and the same-file brand exception.
@@ -297,9 +298,16 @@ information, so it cannot prove that an imported call will not throw. Domain
 failure is a tagged record, not an `Error`: `operator-forms` refuses `new`, and
 `ambient-names` refuses the global `Error`.
 
+The rule also reports the promise spellings of `throw` and `try`:
+`Promise.reject`, each `.finally` call, and a `.catch` call that a later link
+continues. A `.catch` as the last link of a chain stays allowed, because the
+rejection becomes a value at that point.
+
 ```ts
 if (!valid) throw new Error("invalid"); // reported
 if (!valid) return err({ _tag: "Invalid", reason: reason }); // fine
+return port.read(id).catch(toGuest).then(normalize); // reported
+return port.read(id).then(normalize).catch(toGuest); // fine
 ```
 
 ### `light-fp/no-discarded-values`
