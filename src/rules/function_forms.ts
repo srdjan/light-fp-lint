@@ -1,5 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
+import { memberName, type SyntaxNode } from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 type ParameterOwner =
@@ -11,6 +12,35 @@ type ParameterOwner =
   | Deno.lint.TSMethodSignature
   | Deno.lint.TSCallSignatureDeclaration
   | Deno.lint.TSConstructSignatureDeclaration;
+
+type TypeMember =
+  | Deno.lint.TSTypeLiteral["members"][number]
+  | Deno.lint.TSInterfaceBody["body"][number];
+
+const callHelpers: ReadonlySet<string> = new Set(["call", "apply", "bind"]);
+
+function isAmbient(node: Deno.lint.TSDeclareFunction): boolean {
+  let ancestor: SyntaxNode = node.parent;
+  while (
+    ancestor.type !== "Program" && ancestor.type !== "Line" &&
+    ancestor.type !== "Block"
+  ) {
+    if (ancestor.type === "TSModuleDeclaration" && ancestor.declare) {
+      return true;
+    }
+    ancestor = ancestor.parent;
+  }
+  return false;
+}
+
+function methodKey(node: Deno.lint.TSMethodSignature): string | undefined {
+  if (node.computed || node.kind !== "method") return undefined;
+  if (node.key.type === "Identifier") return node.key.name;
+  if (node.key.type === "Literal" && typeof node.key.value === "string") {
+    return node.key.value;
+  }
+  return undefined;
+}
 
 function isAnnotated(param: Deno.lint.Parameter): boolean {
   switch (param.type) {
@@ -72,6 +102,31 @@ export const functionForms: Deno.lint.Rule = {
       });
     };
 
+    const reportOverloads = (members: readonly TypeMember[]): void => {
+      const seen = new Set<string>();
+      let hasCallSignature = false;
+      for (const member of members) {
+        if (member.type === "TSCallSignatureDeclaration") {
+          if (hasCallSignature) reportOverload(member);
+          hasCallSignature = true;
+        } else if (member.type === "TSMethodSignature") {
+          const key = methodKey(member);
+          if (key === undefined) continue;
+          if (seen.has(key)) reportOverload(member);
+          seen.add(key);
+        }
+      }
+    };
+
+    const reportOverload = (node: Deno.lint.Node): void => {
+      context.report({
+        node,
+        message: "An overload gives one function name several signatures.",
+        hint:
+          "Give each signature its own function name, or accept one union parameter.",
+      });
+    };
+
     return {
       FunctionDeclaration(node) {
         reportParams(node);
@@ -111,11 +166,28 @@ export const functionForms: Deno.lint.Rule = {
       },
 
       ArrowFunctionExpression: reportParams,
-      TSDeclareFunction: reportParams,
+      TSDeclareFunction(node) {
+        reportParams(node);
+        if (!node.declare && !isAmbient(node)) reportOverload(node);
+      },
+      TSTypeLiteral: (node) => reportOverloads(node.members),
+      TSInterfaceBody: (node) => reportOverloads(node.body),
       TSFunctionType: reportParams,
       TSMethodSignature: reportParams,
       TSCallSignatureDeclaration: reportParams,
       TSConstructSignatureDeclaration: reportParams,
+
+      CallExpression(node) {
+        if (node.callee.type !== "MemberExpression") return;
+        const name = memberName(node.callee);
+        if (name === undefined || !callHelpers.has(name)) return;
+        context.report({
+          node,
+          message: `\`.${name}\` is a second spelling of a direct call.`,
+          hint:
+            "Call the function directly, use an arrow for partial application, or use `Object.hasOwn`.",
+        });
+      },
 
       SpreadElement(node) {
         if (

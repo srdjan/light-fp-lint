@@ -239,7 +239,125 @@ check("function-forms", [
     source: `function f({ a }): number { return 1; }`,
     expect: fires("function-forms"),
   },
+  // Overloads.
+  {
+    name: "an overload list of two signatures and one implementation",
+    source:
+      `function f(a: string): string; function f(a: number): number; function f(a: string | number): string | number { return a; }`,
+    expect: fires("function-forms", 2),
+  },
+  {
+    name: "an ambient function declaration is fine",
+    source: `declare function f(): T;`,
+    expect: silent,
+  },
+  {
+    name: "a function declaration with one signature is fine",
+    source: `function f(a: string): string { return a; }`,
+    expect: silent,
+  },
+  {
+    name: "a signature inside an ambient module is fine",
+    source: `declare module "x" { function f(a: string): string; }`,
+    expect: silent,
+  },
+  {
+    name: "a signature inside declare global is fine",
+    source: `declare global { function f(a: string): string; }`,
+    expect: silent,
+  },
+  {
+    name: "two call signatures in a type literal",
+    source: `type F = { (a: string): string; (a: number): number };`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "three call signatures in an interface report twice",
+    source:
+      `interface F { (a: string): string; (a: number): number; (a: boolean): boolean }`,
+    expect: fires("function-forms", 2),
+  },
+  {
+    name: "one call signature is fine",
+    source: `type F = { (a: string): string };`,
+    expect: silent,
+  },
+  {
+    name: "two method signatures with one key in an interface",
+    source: `interface P { run(a: string): string; run(a: number): number }`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "two method signatures with one string key in a type literal",
+    source: `type P = { "run"(a: string): string; run(a: number): number };`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "two method signatures with different keys are fine",
+    source: `interface P { run(a: string): string; stop(a: number): number }`,
+    expect: silent,
+  },
+  {
+    name: "a getter and a setter signature with one key are fine",
+    source: `interface P { get a(): string; set a(v: string) }`,
+    expect: silent,
+  },
+  // Function.prototype call helpers.
+  {
+    name: "a call member call",
+    source: `function f(): void { g.call(u); }`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "an apply member call",
+    source: `function f(): void { g.apply(u, []); }`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "a bind member call",
+    source: `function f(): void { g.bind(u); }`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "a string-keyed apply member call",
+    source: `function f(): void { g["apply"](u); }`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "hasOwnProperty call",
+    source:
+      `function f(): void { Object.prototype.hasOwnProperty.call(o, k); }`,
+    expect: fires("function-forms"),
+  },
+  {
+    name: "a plain call named apply is fine",
+    source: `function f(): void { apply(g, u); }`,
+    expect: silent,
+  },
+  {
+    name: "a read of the call member is fine",
+    source: `function f(): void { const h = g.call; }`,
+    expect: silent,
+  },
   // Layers.
+  {
+    name: "an overload list in an adapter file is exempt",
+    source:
+      `function f(a: string): string; function f(a: string): string { return a; }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "a call member call in an adapter file is exempt",
+    source: `function f(): void { g.call(u); }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "a call member call in a prelude file is exempt",
+    source: `// @light-fp prelude\nfunction f(): void { g.call(u); }`,
+    expect: silent,
+  },
   {
     name: "an adapter file is exempt",
     source: `function* g(a = 1, b?: number, ...c) { f(...c); }`,
