@@ -705,10 +705,15 @@ The files are `packages/core/src/standalone/emitted/authorization_runtime.ts`,
 `bind`. `Object.hasOwn(value, key)` is the standard replacement. `Object` is in
 the `ambient-names` closed set (`src/rules/ambient_names.ts:7-22`).
 
-The D2-A condition is met: P3 refuses all four keys, `then` included. The D5-A
-condition is also met. D5 needs a new answer, because the count is now known.
+The D2-A condition is met: P3 refuses all four keys, `then` included. After the
+count, the user chose to adopt D5: `function-forms` refuses member calls named
+`call`, `apply`, and `bind` in the domain.
+
+`metadoor` loads this plugin from `../light-fp-lint/src/mod.ts` with no version
+pin. Each rule change here therefore changes its lint result at once.
 
 ## Next action
 
-The next step is an implementation plan for P1 to P6 and P8, with P3 in `no-oo`.
-The scope choice does not authorize a code edit.
+The implementation plan is
+`docs/plans/2026-12-13-zig-explicitness-rules-plan.md`. The scope is P1 to P6,
+P8, and D5, with P3 in `no-oo`.
