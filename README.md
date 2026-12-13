@@ -13,6 +13,7 @@ construct, taken from the zts-model-1 TypeScript profile.
 
 - [What the gate guarantees](#what-the-gate-guarantees)
 - [Quick start](#quick-start)
+- [Project checks](#project-checks)
 - [Local pre-commit hook](#local-pre-commit-hook)
 - [Agent integration](#agent-integration)
 - [Layers](#layers)
@@ -29,24 +30,23 @@ For a file in the domain layer that reaches the plugin without a suppression,
 the rules enforce this syntactic contract:
 
 - module scope contains no mutable declaration, control flow, top-level await,
-  bare expression statement, call, or tagged template;
+  bare expression statement, call, or tagged template.
 - imports do not name a recognised adapter segment, and direct uses of the
-  plugin's ambient-effect vocabulary are reported;
-- explicit `throw`, `try`, and discarded values are reported;
-- data declarations use readonly syntax;
-- `as` expressions are limited to `as const` and top-level types declared in the
-  same file; angle-bracket casts, non-null assertions, and `any` report; and
-- the [restriction rules](#restriction-rules) hold: each construct has one
-  spelling, and the file reads no global name outside a closed set.
+  plugin's ambient-effect vocabulary are reported.
+- explicit `throw`, `try`, and discarded values are reported.
+- data declarations and explicit exported function signatures use readonly data
+  syntax.
+- `as` expressions are limited to `as const` and the same-file brand exception.
+  Angle-bracket casts, non-null assertions, and `any` report.
+- The [restriction rules](#restriction-rules) limit syntax and global names.
 
-The linter proves shapes. It cannot prove properties, so the gate has three legs
-and needs all of them:
+Use the three checks together.
 
-| Command      | Proves                                          |
-| ------------ | ----------------------------------------------- |
-| `deno lint`  | shapes: the rules in this plugin                |
-| `deno check` | types: assignability and annotated return types |
-| `deno test`  | whole-repo invariants: your own tests           |
+| Command      | Checks                                             |
+| ------------ | -------------------------------------------------- |
+| `deno lint`  | The syntax and local bindings that the rules cover |
+| `deno check` | Assignability, return types, and `never` witnesses |
+| `deno test`  | Project coverage, import policy, and behavior      |
 
 ## Quick start
 
@@ -131,6 +131,56 @@ validation, HTTP orchestration, persistence, and effect composition. Run
 `deno task examples:lint` to see the diagnostics on the `.bad.ts` files; every
 `.good.ts` file is clean, and a test enforces that.
 
+## Project checks
+
+Use the compiler options in `examples/deno.json` in a trial project. These
+options catch unchecked index reads, explicit `undefined` on a property that
+excludes it, and omitted return paths. Run the type check over the same positive
+example files as lint. A `never` assignment after an exhaustive `switch` also
+makes the compiler reject a newly unhandled variant.
+
+```jsonc
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true
+  }
+}
+```
+
+This repository runs the following checks with an explicit config for each
+scope. The example inventory records intentional violations separately.
+
+| Task                            | Scope and check                                                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task check:coverage`      | Classify source and example files. Reject blanket Light FP ignores. Run CLI lint on the positive example inventory.                         |
+| `deno task check:strict`        | Type-check the same positive example files with `examples/deno.json`.                                                                       |
+| `deno task check:project-graph` | Run coverage, then resolve example runtime imports. Report edges from domain or prelude modules to adapters or unapproved external modules. |
+
+The checkout pre-commit hook runs full staged CI, including coverage and the
+strict example profile. The installed Git hook and Codex Stop hook run lint. Run
+the graph task explicitly when changing dependency boundaries.
+
+For another Deno project, use `tools/project_inventory.ts` and
+`tools/project_graph_test.ts` as working references. Set the roots in
+`projectFiles` from the filesystem and a declared inventory. Give `checkGraph`
+the directory that contains the project config and an allowlist of exact
+external runtime identities. Keep this in a `deno test` task so the source-layer
+checks can use `Deno.lint.runPlugin`. Measure the check on the intended scope
+before enabling it in CI. The graph follows declared runtime dependencies.
+Callback effects and trusted package behavior require separate evidence.
+
+The repository example in `examples/src/domain/managed_effect.good.ts` shows how
+to use these checks together. `parseSignup` validates `unknown` input and copies
+the caller's roles. A signup can be ready to store or stored with an ID.
+`planSignup` returns a readonly insert command for a ready signup and `None` for
+a stored one. The adapter in `examples/src/adapters/managed_effect.ts` executes
+the insert and converts a driver rejection to a tagged `Result`. Run
+`deno test -A tests/example_behavior_test.ts` to check the transition and the
+adapter separately.
+
 ## Layers
 
 Deno's lint configuration cannot pass options to a plugin. `lint.plugins`
@@ -210,7 +260,7 @@ Reports a closed set of unshadowed ambient names. Object member access and
 capture through a variable, assignment, default export, or source-less named
 export cover `Deno`, `process`, `window`, `document`, `navigator`,
 `localStorage`, `sessionStorage`, `globalThis`, and `console`. Direct calls and
-the same capture positions cover `fetch`, `alert`, `confirm`, `prompt`,
+the same capture positions cover `Date`, `fetch`, `alert`, `confirm`, `prompt`,
 `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `queueMicrotask`,
 `requestAnimationFrame`, `addEventListener`, and `removeEventListener`.
 
@@ -220,8 +270,9 @@ access such as `Date["now"]`. Constructors cover zero-argument `new Date()`,
 `new WebSocket`, `new Worker`, `new XMLHttpRequest`, `new EventSource`, and
 `new BroadcastChannel`.
 
-A local or imported binding with one of these names is treated as an injected
-capability and is not reported.
+A local value binding or value import can shadow an ambient name within its
+scope. A sibling declaration or type-only import leaves the ambient read
+visible.
 
 The rule does not report `new Date(ms)`, `Math.max`, `JSON.parse`,
 `structuredClone`, or `new Map`. In domain files, `operator-forms` reports each
@@ -290,10 +341,11 @@ borrowed input, so the rule does not call it pure or locally owned.
 
 ### `light-fp/readonly-data`
 
-Within type aliases and non-ambient interface declarations, reports mutable
-properties and index signatures at any nesting depth. It also reports `T[]`,
-`Array`, `Map`, and `Set` in those data positions, including generic arguments
-and every member of a discriminated union.
+Reports mutable properties, index signatures, arrays, tuples, `Map`, and `Set`
+in data positions. It checks type aliases and non-ambient interfaces at any
+nesting depth, including generic arguments and members of a discriminated union.
+In domain files, it also checks explicit parameter and return data annotations
+on exported functions and function-valued bindings.
 
 Autofixable.
 
@@ -312,11 +364,10 @@ lacks it. The rule skips this report when a method, call, construct, or accessor
 member is present, and for `Readonly<Ref>`, `Readonly<A | B>`, and
 `Readonly<Record<...>>`. Nested wrappers can need two `--fix` passes.
 
-Function parameter and return annotations are not reported, including method,
-function-property, call-signature, and constructor annotations nested inside a
-data declaration. Requiring `readonly` on every parameter would be the noisiest
-rule in the set; this is a deliberate false-positive budget. Ordinary data
-surrounding a callable member remains subject to the rule.
+Private function signatures and local accumulators can use mutable annotations.
+Method, function-property, call, and constructor signatures nested inside a data
+declaration stay exempt. Ordinary data surrounding a callable member remains
+subject to the rule.
 
 ### `light-fp/no-oo`
 
@@ -340,10 +391,10 @@ export function addItem(cart: Cart, item: Item): Cart {
 Reports `as`, angle-bracket casts, `!`, `any` in annotations, and comments whose
 body starts with `@ts-ignore`, `@ts-expect-error`, or `@ts-nocheck`.
 
-Two allowances: `as const`, and a cast to a top-level type alias or interface
-declared in the same file. The second is what makes smart constructors work
-without type information. A type declared inside a function is not recognised as
-local by this rule.
+The rule allows `as const` and an assertion to a top-level brand alias in the
+same file. The alias must be an intersection with a required readonly
+`unique symbol` marker in a type literal. Validate the input before using the
+brand assertion in a smart constructor. Audit the validation separately.
 
 ```ts
 const io = fetchUser(url) as IO<Response>; // reported
@@ -810,12 +861,11 @@ These limits are measured against the current implementation:
   is silent. `layer-boundary` reports exact `adapters`, `adapter`, `infra`,
   `scripts`, or `bin` segments and a `main` basename with any lintable
   TypeScript or JavaScript extension.
-- **Ambient-name binding analysis is file-wide, not lexical.** A parameter or
-  local declaration with a name such as `fetch` makes that name local for the
-  whole file. That can silence a real global use in another scope or before the
-  declaration. `ambient-names` uses the same analysis. Passing a bare ambient
-  object as an argument, such as `use(Deno)`, is silent for
-  `no-ambient-effects`; in domain files, `ambient-names` reports it.
+- **Ambient checks resolve local value bindings.** Both rules distinguish
+  lexical scopes and type-only imports. After an array-pattern hole, recovery
+  stops at complex expressions such as regular expressions. An omitted binding
+  can then produce an ambient diagnostic. For a bare ambient argument such as
+  `use(Deno)`, `ambient-names` reports the reference in domain files.
 - **Construction is refused only in domain files.** `operator-forms` reports
   every `new` in a domain file. In a prelude file, `pure-module` reports
   construction at module scope, and construction inside a function is allowed.
@@ -830,17 +880,17 @@ These limits are measured against the current implementation:
   rule. Assignments, updates, generator `yield`, directive prologues, and
   required `super()` calls are also allowed. Other calls, awaits, construction,
   literals, binary expressions, sequences, and `void expr` are reported.
-- **Readonly coverage is declaration-scoped.** Parameter and return annotations
-  outside a type alias or interface are silent. The mutable collection list is
-  `Array`, `Map`, and `Set`; it does not include every mutable library type.
+- **Readonly checks use explicit syntax.** The rule covers the data positions
+  documented above. Library aliases and inferred exported types can hide
+  mutability. `Array`, `Map`, and `Set` are the named collections it checks.
 - **Layer paths are rooted at the current working directory.** Run lint from the
   repository root. A filename outside `Deno.cwd()` keeps its whole-path
   fallback, and the same fallback applies when cwd access is denied. An
   adapter-named ancestor outside the intended project path can therefore affect
   the result when lint is launched from a subdirectory over parent paths.
-- **The real CLI has a file-wide suppression hole.** A bare
+- **Coverage preflight catches whole-file ignores.** A bare
   `// deno-lint-ignore-file` silences the plugin before `require-ignore-reason`
-  can report it. `runPlugin` sees and counts it.
+  runs. The project coverage task inspects comment tokens before CLI lint.
 - **Exhaustiveness is not checked here.** `statement-forms` accepts a `switch`
   when each case group returns, but it does not prove that the cases cover a
   union. Use an explicit return type and a post-switch `never` check when a
@@ -855,8 +905,14 @@ These limits are measured against the current implementation:
 - **Optional-call detection reads source text.** Deno sets `optional` on every
   node of an optional chain, so `operator-forms` looks for `?.` in the source. A
   comment between a callee and its `?.` hides an optional call.
-- **Mutation through an alias is not tracked.** `readonly-data` forces the
-  annotations; `deno check` enforces them from there.
+- **Readonly annotations describe a view.** TypeScript can accept a writable
+  alias of a readonly record. Copy mutable fields at a boundary when callers
+  need isolation.
+- **Declared types still need trustworthy inputs.** A type predicate can claim
+  more than it checks. A library can also return an inferred `any`. Read
+  untrusted data as `unknown` and validate it before constructing a domain
+  value. Convert expected host exceptions and promise rejections to `Result` at
+  the adapter.
 - **External protocol specifiers are not adapter paths.** `npm:`, `node:`,
   `jsr:`, HTTP, and data specifiers are exempt even when their package path
   contains an adapter-named segment. A pure external library in the domain is
@@ -865,7 +921,7 @@ These limits are measured against the current implementation:
 ## Development
 
 ```console
-$ deno task ci   # fmt --check, check, lint, test
+$ deno task ci
 ```
 
 The repository uses local Git hooks. Enable the hooks once per clone.
