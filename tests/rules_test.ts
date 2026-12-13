@@ -449,9 +449,53 @@ check("no-oo", [
     expect: fires("no-oo"),
   },
   {
-    name: "this",
+    name: "a this parameter and a this expression",
     source: `export function f(this: A) { return this; }`,
+    expect: fires("no-oo", 2),
+  },
+  {
+    name: "a this parameter",
+    source: `export function f(this: A, n: number): number { return n; }`,
     expect: fires("no-oo"),
+  },
+  {
+    name: "a this parameter in a function type",
+    source: `export type F = (this: A) => number;`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a this type in a type literal",
+    source: `export type Fluent = { readonly next: () => this };`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a this type in an interface",
+    source: `export interface Chain { readonly self: this }`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a this parameter in a prelude file",
+    source:
+      `// @light-fp prelude\nexport function f(this: A, n: number): number { return n; }`,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a this parameter in an adapter file is fine",
+    source: `export function f(this: A, n: number): number { return n; }`,
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "a this type in an ambient declaration is fine",
+    source:
+      `export {}; declare global { interface Chain { self(this: Chain): this } }`,
+    expect: silent,
+  },
+  {
+    name: "a field named this is fine",
+    source:
+      `export const read = (r: { readonly this: number }): number => r.this;`,
+    expect: silent,
   },
   {
     name: "an enum",

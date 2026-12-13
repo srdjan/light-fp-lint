@@ -390,7 +390,9 @@ subject to the rule.
 
 Reports non-ambient class declarations and class expressions, `this`, `enum`,
 non-ambient `namespace`, decorators, parameter properties, and object-literal
-`get`/`set` accessors.
+`get`/`set` accessors. A `this` value depends on how a function is called, so
+the rule also reports a `this` parameter, `function f(this: T)`, and a `this`
+type, `next: () => this`.
 
 It also reports the keys `valueOf`, `toString`, `toJSON`, and `then` in records
 and types. Operators, `JSON.stringify`, and `await` call these fields without a

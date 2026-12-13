@@ -31,7 +31,8 @@ const MODEL_HINT =
 
 /**
  * `light-fp/no-oo`: the domain keeps data and behavior apart. Reports
- * non-ambient class declarations and class expressions, `this`, `enum`,
+ * non-ambient class declarations and class expressions, `this` expressions,
+ * `this` parameters, and `this` types, `enum`,
  * non-ambient `namespace`, decorators, parameter properties, and object-literal
  * `get` and `set` accessors, the keys `valueOf`, `toString`, `toJSON`, and
  * `then` in records and types, accessor signatures in types, and `__proto__`
@@ -91,6 +92,32 @@ export const noOo: Deno.lint.Rule = {
           node,
           "`this` depends on how a function is called.",
           "Pass what the function needs as a parameter.",
+        );
+      },
+
+      // A `this` parameter is an Identifier named `this` in the first
+      // parameter position; a field or member named `this` is not.
+      Identifier(node) {
+        if (node.name !== "this") return;
+        const owner = node.parent;
+        const params: unknown = "params" in owner ? owner.params : undefined;
+        if (
+          !Array.isArray(params) || params[0] !== node ||
+          inAmbientDeclaration(node)
+        ) return;
+        report(
+          node,
+          "A `this` parameter makes the function depend on how it is called.",
+          "Pass what the function needs as a parameter.",
+        );
+      },
+
+      TSThisType(node) {
+        if (inAmbientDeclaration(node)) return;
+        report(
+          node,
+          "A `this` type depends on the receiver of each call.",
+          "Write the type that the member uses.",
         );
       },
 
