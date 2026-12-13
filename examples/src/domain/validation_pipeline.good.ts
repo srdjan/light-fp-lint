@@ -61,8 +61,8 @@ function ensureName(
   return ok(value.trim());
 }
 
-function isDigits(text: string, length: number): boolean {
-  return text.length === length &&
+function isDigits(text: string | undefined, length: number): boolean {
+  return text !== undefined && text.length === length &&
     [...text].every((character) => "0123456789".includes(character));
 }
 

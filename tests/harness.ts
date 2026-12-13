@@ -76,16 +76,23 @@ export const ruleCount = (rule: string, source: string): number =>
     diagnostic.id === `light-fp/${rule}`
   ).length;
 
-/** The result of type-checking `source` with `deno check`, without the project config. */
+/** The result of type-checking a temporary source with an explicit config or no config. */
 export const checkCompiler = async (
   source: string,
+  config?: string,
 ): Promise<{ readonly ok: boolean; readonly stderr: string }> => {
   const directory = await Deno.makeTempDir({ prefix: "light-fp-check-" });
   const path = `${directory}/fixture.ts`;
   try {
     await Deno.writeTextFile(path, source);
     const output = await new Deno.Command(Deno.execPath(), {
-      args: ["check", "--cached-only", "--no-config", "--no-lock", path],
+      args: [
+        "check",
+        "--cached-only",
+        "--no-lock",
+        ...(config === undefined ? ["--no-config"] : ["--config", config]),
+        path,
+      ],
       stdout: "null",
       stderr: "piped",
     }).output();
