@@ -61,6 +61,25 @@ to `deno.json`:
 }
 ```
 
+### Verify activation
+
+Create `light_fp_probe.ts` in a domain directory that your lint configuration
+includes:
+
+```ts
+// @light-fp domain
+export const now = Date.now();
+```
+
+Run `deno lint` from the repository root and find `light-fp/no-ambient-effects`
+and `light-fp/pure-module` on the probe file. These diagnostics confirm that
+both rules ran on that path. Replace `Date.now()` with `0` and check that the
+findings for the probe disappear. Then remove the probe file.
+
+If neither diagnostic appears, check the file path and whether your
+configuration enables both rules. Use a named file. On Deno 2.9.9, linting the
+same source from stdin did not report the plugin diagnostics.
+
 ### Repository development
 
 When you develop this repository, load the plugin from its local source path:

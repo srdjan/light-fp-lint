@@ -21,9 +21,13 @@ const isPluginDiagnostic = (
 
 const pluginDiagnostics = (stdout: Uint8Array): readonly PluginDiagnostic[] => {
   const parsed: unknown = JSON.parse(decoder.decode(stdout));
-  if (!isRecord(parsed) || !Array.isArray(parsed.diagnostics)) {
+  if (
+    !isRecord(parsed) || !Array.isArray(parsed.diagnostics) ||
+    !Array.isArray(parsed.errors)
+  ) {
     throw new Error("deno lint returned an invalid JSON envelope");
   }
+  assertEquals(parsed.errors, []);
   const diagnostics = parsed.diagnostics.map((diagnostic) => {
     if (!isRecord(diagnostic)) {
       throw new Error("deno lint returned an invalid diagnostic");
@@ -166,4 +170,39 @@ Deno.test("CLI: the real CLI matches the exact example corpus", async () => {
     exampleDiagnostics(output.stdout, join(examplesRoot, "src")),
     expectedExampleDiagnostics,
   );
+});
+
+Deno.test("CLI: the README activation probe reports the documented rules", async () => {
+  const readme = await Deno.readTextFile(
+    new URL("../README.md", import.meta.url),
+  );
+  const source = readme.split("### Verify activation\n")[1]?.split("```ts\n")[1]
+    ?.split("\n```")[0];
+  if (source === undefined) {
+    throw new Error("README activation probe is missing");
+  }
+
+  const directory = await Deno.makeTempDir({ prefix: "light fp activation " });
+  try {
+    const plugin = new URL("../src/mod.ts", import.meta.url).href;
+    await Deno.writeTextFile(
+      join(directory, "deno.json"),
+      JSON.stringify({ lint: { plugins: [plugin] } }),
+    );
+    const file = join(directory, "light_fp_probe.ts");
+    await Deno.writeTextFile(file, source);
+    const active = await runLint(directory, file);
+    assertEquals(active.code, 1, decoder.decode(active.stderr));
+    assertEquals(pluginCodes(active.stdout), [
+      "light-fp/no-ambient-effects",
+      "light-fp/pure-module",
+    ]);
+
+    await Deno.writeTextFile(file, source.replace("Date.now()", "0"));
+    const clean = await runLint(directory, file);
+    assertEquals(clean.code, 0, decoder.decode(clean.stderr));
+    assertEquals(pluginCodes(clean.stdout), []);
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
 });
