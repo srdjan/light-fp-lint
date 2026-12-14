@@ -36,11 +36,11 @@ const MODEL_HINT =
  * non-ambient `namespace`, decorators, parameter properties, and object-literal
  * `get` and `set` accessors, the keys `valueOf`, `toString`, `toJSON`, and
  * `then` in records and types, accessor signatures in types, and `__proto__`
- * keys.
+ * keys. The three `this` checks also run in adapter files.
  */
 export const noOo: Deno.lint.Rule = {
   create(context) {
-    if (layerOf(context.filename, context.sourceCode) === "adapter") return {};
+    const adapter = layerOf(context.filename, context.sourceCode) === "adapter";
 
     const report = (node: Deno.lint.Node, message: string, hint = MODEL_HINT) =>
       context.report({ node, message, hint });
@@ -83,10 +83,8 @@ export const noOo: Deno.lint.Rule = {
       if (!inAmbientDeclaration(node)) reportHook(node);
     };
 
-    return {
-      ClassDeclaration: reportClass,
-      ClassExpression: reportClass,
-
+    // `this` is dynamic binding in every layer, so adapters get these too.
+    const thisVisitors: Deno.lint.LintVisitor = {
       ThisExpression(node) {
         report(
           node,
@@ -120,6 +118,13 @@ export const noOo: Deno.lint.Rule = {
           "Write the type that the member uses.",
         );
       },
+    };
+    if (adapter) return thisVisitors;
+
+    return {
+      ...thisVisitors,
+      ClassDeclaration: reportClass,
+      ClassExpression: reportClass,
 
       TSEnumDeclaration(node) {
         report(

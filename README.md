@@ -219,11 +219,11 @@ $ grep -rn "@light-fp adapter" src/
 That command does not list test files, path-inferred adapters, or `lint.exclude`
 entries, which need separate review.
 
-| Layer     | Rules applied                                                      |
-| --------- | ------------------------------------------------------------------ |
-| `domain`  | all of them                                                        |
-| `adapter` | only `require-ignore-reason` and `no-empty-statement`              |
-| `prelude` | all except `no-throw`, `no-unsafe-cast`, and the restriction rules |
+| Layer     | Rules applied                                                                   |
+| --------- | ------------------------------------------------------------------------------- |
+| `domain`  | all of them                                                                     |
+| `adapter` | `require-ignore-reason`, `no-empty-statement`, and the `this` checks of `no-oo` |
+| `prelude` | all except `no-throw`, `no-unsafe-cast`, and the restriction rules              |
 
 The prelude is intended for the small module defining `Result` and the helpers
 that legitimately need `try/catch` or a brand-creating cast.
@@ -392,7 +392,8 @@ Reports non-ambient class declarations and class expressions, `this`, `enum`,
 non-ambient `namespace`, decorators, parameter properties, and object-literal
 `get`/`set` accessors. A `this` value depends on how a function is called, so
 the rule also reports a `this` parameter, `function f(this: T)`, and a `this`
-type, `next: () => this`.
+type, `next: () => this`. These three `this` checks also run in adapter files;
+the other checks of the rule do not.
 
 It also reports the keys `valueOf`, `toString`, `toJSON`, and `then` in records
 and types. Operators, `JSON.stringify`, and `await` call these fields without a

@@ -480,8 +480,27 @@ check("no-oo", [
     expect: fires("no-oo"),
   },
   {
-    name: "a this parameter in an adapter file is fine",
+    name: "a this parameter in an adapter file",
     source: `export function f(this: A, n: number): number { return n; }`,
+    filename: ADAPTER,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a this expression in an adapter file",
+    source:
+      `export class E extends Error { constructor() { super("e"); this.name = "E"; } }`,
+    filename: ADAPTER,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a this type in an adapter file",
+    source: `export type Fluent = { readonly next: () => this };`,
+    filename: ADAPTER,
+    expect: fires("no-oo"),
+  },
+  {
+    name: "a class without this in an adapter file is fine",
+    source: `export class E extends Error { override name = "E"; }`,
     filename: ADAPTER,
     expect: silent,
   },
