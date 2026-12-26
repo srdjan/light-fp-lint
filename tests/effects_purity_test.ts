@@ -203,6 +203,21 @@ for (
   });
 }
 
+Deno.test("pure-module: one initializer is one report, on its outermost call", () => {
+  const source = `import { load } from "./load.ts";
+const buildTable = (rows: readonly string[]): readonly string[] => rows;
+export const TABLE = buildTable([
+  load("a"),
+  load("b"),
+]);`;
+  assertEquals(
+    diagnostics(source)
+      .filter((diagnostic) => diagnostic.id === "light-fp/pure-module")
+      .map((diagnostic) => diagnostic.range[0]),
+    [source.indexOf("buildTable([")],
+  );
+});
+
 Deno.test("pure-module: export let is covered", () => {
   assertRuleCount("light-fp/pure-module", `export let n = 0;`, 1);
 });

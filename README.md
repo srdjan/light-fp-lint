@@ -253,7 +253,8 @@ function body, `let` is fine. `operator-forms` refuses `new` in every position.
 
 An initializer can call a synchronous function that the same file declares, for
 example to build a lookup table. A call of an imported function stays reported,
-also inside the arguments of that call.
+also inside the arguments of that call. Each initializer gives one report, on
+its outermost call.
 
 ```ts
 export const cache = new Map(); // reported: construction runs on import

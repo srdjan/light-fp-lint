@@ -37,9 +37,9 @@ move the version pin in the skills.
 
 - **Status:** `approved`, on main in `3e60c0d`. An initializer can call a
   synchronous function that the same file declares. A call of an imported or a
-  native function stays reported. On 207 suppressions in local projects, 44
-  become unnecessary: one in private project A, and none in `effektive-lang`,
-  where the builders are imported.
+  native function stays reported, with one report for each initializer. Of 204
+  suppressions in three local projects, 35 become unnecessary: one in private
+  project A, and none in `effektive-lang`, where the builders are imported.
 - **Seen:** 2026-12-26, private project A (0.7.5), 11 suppressions of
   `pure-module`. Four of them are private identity sets, which are a different
   case.

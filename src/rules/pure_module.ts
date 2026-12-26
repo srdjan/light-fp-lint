@@ -112,19 +112,25 @@ export const pureModule: Deno.lint.Rule = {
       node.type === "CallExpression" && node.callee.type === "Identifier" &&
       localBuilders.has(node.callee.name);
 
+    // One initializer is one problem, so a call in an argument reports the
+    // outermost call, where one suppression covers it.
+    const reported = new Set<Deno.lint.Node>();
+
     const runsOnImport = (node: Deno.lint.Node) => {
       const ancestors = context.sourceCode.getAncestors(node);
       if (!atModuleScope(ancestors) || callsLocalBuilder(node)) return;
       const coveredByAncestor = ancestors.some((ancestor) =>
         ancestor.type === "ExpressionStatement" ||
         ancestor.type === "AwaitExpression" ||
-        (IMPORT_EXECUTIONS.has(ancestor.type) &&
-          !callsLocalBuilder(ancestor)) ||
         CONTROL_FLOW[ancestor.type] !== undefined
       );
-      if (coveredByAncestor) return;
+      const outermost =
+        ancestors.find((ancestor) => IMPORT_EXECUTIONS.has(ancestor.type)) ??
+          node;
+      if (coveredByAncestor || reported.has(outermost)) return;
+      reported.add(outermost);
       context.report({
-        node,
+        node: outermost,
         message: "A module-level expression runs when the module is imported.",
         hint:
           "Build a constant with a function that this file declares, or return the value from a function and call that function from main.ts.",
