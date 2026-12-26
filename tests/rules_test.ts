@@ -112,6 +112,47 @@ check("pure-module", [
     expect: silent,
   },
   {
+    name: "a table built by a function of the same file is fine",
+    source:
+      `const buildTable = (codes: readonly string[]): readonly string[] => codes.map((code) => code);\nexport const TABLE = buildTable(["a", "b"]);`,
+    expect: silent,
+  },
+  {
+    name: "a table built by a function declared later in the file is fine",
+    source:
+      `export const TABLE = buildTable(["a"]);\nfunction buildTable(codes: readonly string[]): readonly string[] { return codes; }`,
+    expect: silent,
+  },
+  {
+    name: "a table built by an exported function of the same file is fine",
+    source:
+      `export function buildTable(codes: readonly string[]): readonly string[] { return codes; }\nexport const TABLE = buildTable(["a"]);`,
+    expect: silent,
+  },
+  {
+    name: "a call in the arguments of a table builder still counts",
+    source:
+      `import { load } from "./load.ts";\nconst buildTable = (codes: readonly string[]): readonly string[] => codes;\nexport const TABLE = buildTable(load());`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a table built by an imported function runs another module",
+    source:
+      `import { buildTable } from "./table.ts";\nexport const TABLE = buildTable(["a"]);`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "an async function of the same file starts work on import",
+    source:
+      `const load = async (path: string): Promise<string> => path;\nexport const PAGE = load("a");`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a bare call of a function of the same file runs on import",
+    source: `const start = (): number => 1;\nstart();`,
+    expect: fires("pure-module"),
+  },
+  {
     name: "adapters run things on purpose",
     source: `let count = 0;\nmain();`,
     filename: ADAPTER,

@@ -330,8 +330,7 @@ Deno.test("record-forms: Object.assign names the member", () => {
 });
 
 Deno.test("record-forms: an all-spread merge does not silence pure-module", () => {
-  const source = `function source(): { a: number } { return { a: 1 }; }
-function other(): { b: number } { return { b: 2 }; }
+  const source = `import { other, source } from "./records.ts";
 const merged = { ...source(), ...other() };`;
   assertEquals([
     ruleCount("record-forms", source),

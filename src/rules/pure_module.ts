@@ -29,11 +29,35 @@ const CONTROL_FLOW: Readonly<Record<string, string>> = {
   BlockStatement: "a bare block",
 };
 
+/** The synchronous functions that a module-level statement declares by name. */
+const builderNames = (
+  statement: Deno.lint.Node | null,
+): readonly string[] => {
+  if (statement?.type === "FunctionDeclaration") {
+    return statement.id && !statement.async ? [statement.id.name] : [];
+  }
+  if (statement?.type !== "VariableDeclaration" || statement.kind !== "const") {
+    return [];
+  }
+  return statement.declarations.flatMap(({ id, init }) =>
+    id.type === "Identifier" &&
+      (init?.type === "ArrowFunctionExpression" ||
+        init?.type === "FunctionExpression") &&
+      !init.async
+      ? [id.name]
+      : []
+  );
+};
+
 /**
  * `light-fp/pure-module`: importing a domain module runs nothing. Reports
  * module-level `let` and `var`, top-level `await` and control flow, and calls,
  * construction, or tagged templates that execute at module scope, including
  * inside exported initializers. Anything inside a function body is fine.
+ *
+ * One call is allowed: an initializer can call a synchronous function that the
+ * same file declares. The other rules check the body of that function here, so
+ * the call computes a constant, such as a lookup table.
  */
 export const pureModule: Deno.lint.Rule = {
   create(context) {
@@ -74,20 +98,36 @@ export const pureModule: Deno.lint.Rule = {
       );
     };
 
+    const localBuilders = new Set(
+      context.sourceCode.ast.body.flatMap((statement) =>
+        builderNames(
+          statement.type === "ExportNamedDeclaration"
+            ? statement.declaration
+            : statement,
+        )
+      ),
+    );
+
+    const callsLocalBuilder = (node: Deno.lint.Node): boolean =>
+      node.type === "CallExpression" && node.callee.type === "Identifier" &&
+      localBuilders.has(node.callee.name);
+
     const runsOnImport = (node: Deno.lint.Node) => {
       const ancestors = context.sourceCode.getAncestors(node);
-      if (!atModuleScope(ancestors)) return;
+      if (!atModuleScope(ancestors) || callsLocalBuilder(node)) return;
       const coveredByAncestor = ancestors.some((ancestor) =>
         ancestor.type === "ExpressionStatement" ||
         ancestor.type === "AwaitExpression" ||
-        IMPORT_EXECUTIONS.has(ancestor.type) ||
+        (IMPORT_EXECUTIONS.has(ancestor.type) &&
+          !callsLocalBuilder(ancestor)) ||
         CONTROL_FLOW[ancestor.type] !== undefined
       );
       if (coveredByAncestor) return;
       context.report({
         node,
         message: "A module-level expression runs when the module is imported.",
-        hint: "Return it from a function and call that function from main.ts.",
+        hint:
+          "Build a constant with a function that this file declares, or return the value from a function and call that function from main.ts.",
       });
     };
 

@@ -30,7 +30,8 @@ For a file in the domain layer that reaches the plugin without a suppression,
 the rules enforce this syntactic contract:
 
 - module scope contains no mutable declaration, control flow, top-level await,
-  bare expression statement, call, or tagged template.
+  bare expression statement, tagged template, or call, except a call that builds
+  a constant with a synchronous function of the same file.
 - imports do not name a recognised adapter segment, and direct uses of the
   plugin's ambient-effect vocabulary are reported.
 - explicit `throw`, `try`, `Promise.reject`, `.finally`, a continued `.catch`,
@@ -250,9 +251,16 @@ top-level `await` and control flow, and calls, construction, or tagged templates
 that execute at module scope, including inside exported initializers. Inside a
 function body, `let` is fine. `operator-forms` refuses `new` in every position.
 
+An initializer can call a synchronous function that the same file declares, for
+example to build a lookup table. A call of an imported function stays reported,
+also inside the arguments of that call.
+
 ```ts
 export const cache = new Map(); // reported: construction runs on import
 main(); // reported
+const buildTable = (codes: readonly string[]): readonly Row[] =>
+  codes.map((code, rank) => ({ code: code, rank: rank }));
+export const TABLE = buildTable(["a", "b"]); // fine
 export function emptyCache(): Cache {
   return { entries: [] };
 } // fine
@@ -902,6 +910,8 @@ These limits are measured against the current implementation:
   stops at complex expressions such as regular expressions. An omitted binding
   can then produce an ambient diagnostic. For a bare ambient argument such as
   `use(Deno)`, `ambient-names` reports the reference in domain files.
+- **A local table builder can reach an imported effect.** `pure-module` checks
+  where the called function is declared, and not what it calls.
 - **Construction is refused only in domain files.** `operator-forms` reports
   every `new` in a domain file. In a prelude file, `pure-module` reports
   construction at module scope, and construction inside a function is allowed.
