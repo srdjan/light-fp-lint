@@ -1,5 +1,5 @@
 // @light-fp domain
-import type { MissingPort } from "../src/adapters/activation_probe.ts";
+import type { MissingPort, Result } from "../src/adapters/activation_probe.ts";
 
 type ProbeCount = number;
 type ProbeFlag = boolean;
@@ -8,8 +8,8 @@ type ProbeInput = unknown;
 
 let sharedProbeState = 0;
 
-export function ambientProbe(): ProbeCount {
-  return Date.now();
+export async function ambientProbe(): Promise<Result<ProbeText>> {
+  return await Deno.readTextFile("probe");
 }
 
 export function thrownProbe(): never {
@@ -71,5 +71,3 @@ export function operatorProbe(left: ProbeCount, right: ProbeCount): ProbeFlag {
 }
 
 export const typeProbe = { value: 1 } satisfies object;
-
-export const ambientNameProbe = Symbol;

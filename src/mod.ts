@@ -33,6 +33,7 @@ import { layerBoundary } from "./rules/layer_boundary.ts";
 import { pureModule } from "./rules/pure_module.ts";
 import { noAmbientEffects } from "./rules/ambient_effects.ts";
 import { noThrow } from "./rules/no_throw.ts";
+import { noHiddenRejection } from "./rules/no_hidden_rejection.ts";
 import { noDiscardedValues } from "./rules/discarded_values.ts";
 import { readonlyData } from "./rules/readonly_data.ts";
 import { noOo } from "./rules/no_oo.ts";
@@ -62,6 +63,7 @@ const plugin: Deno.lint.Plugin = {
     "pure-module": pureModule,
     "no-ambient-effects": noAmbientEffects,
     "no-throw": noThrow,
+    "no-hidden-rejection": noHiddenRejection,
     "no-discarded-values": noDiscardedValues,
     "readonly-data": readonlyData,
     "no-oo": noOo,
@@ -96,6 +98,7 @@ export {
   noAmbientEffects,
   noDiscardedValues,
   noEmptyStatement,
+  noHiddenRejection,
   noOo,
   noThrow,
   noUnsafeCast,

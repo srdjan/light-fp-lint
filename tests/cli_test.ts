@@ -107,6 +107,7 @@ Deno.test("CLI: the real CLI loads every rule and honors comments", async () => 
           "light-fp/no-ambient-effects",
           "light-fp/no-discarded-values",
           "light-fp/no-empty-statement",
+          "light-fp/no-hidden-rejection",
           "light-fp/no-oo",
           "light-fp/prefer-type-for-data",
           "light-fp/pure-module",
@@ -118,6 +119,7 @@ Deno.test("CLI: the real CLI loads every rule and honors comments", async () => 
         layer: "adapter",
         expected: [
           "light-fp/no-empty-statement",
+          "light-fp/no-hidden-rejection",
           "light-fp/require-ignore-reason",
         ],
       },

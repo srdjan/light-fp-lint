@@ -6,6 +6,7 @@ export const expectedExampleDiagnostics: Readonly<
   "adapters/auth.ts": [],
   "adapters/http.ts": [],
   "adapters/managed_effect.ts": [],
+  "adapters/note.bad.ts": ["light-fp/no-hidden-rejection"],
   "adapters/persistence.ts": [],
   "adapters/side.ts": [],
   "domain/api_orchestration.bad.ts": [

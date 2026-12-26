@@ -220,11 +220,11 @@ $ grep -rn "@light-fp adapter" src/
 That command does not list test files, path-inferred adapters, or `lint.exclude`
 entries, which need separate review.
 
-| Layer     | Rules applied                                                                   |
-| --------- | ------------------------------------------------------------------------------- |
-| `domain`  | all of them                                                                     |
-| `adapter` | `require-ignore-reason`, `no-empty-statement`, and the `this` checks of `no-oo` |
-| `prelude` | all except `no-throw`, `no-unsafe-cast`, and the restriction rules              |
+| Layer     | Rules applied                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| `domain`  | all of them                                                                                            |
+| `adapter` | `no-hidden-rejection`, `require-ignore-reason`, `no-empty-statement`, and the `this` checks of `no-oo` |
+| `prelude` | all except `no-throw`, `no-unsafe-cast`, and the restriction rules                                     |
 
 The prelude is intended for the small module defining `Result` and the helpers
 that legitimately need `try/catch` or a brand-creating cast.
@@ -317,6 +317,26 @@ if (!valid) throw new Error("invalid"); // reported
 if (!valid) return err({ _tag: "Invalid", reason: reason }); // fine
 return port.read(id).catch(toGuest).then(normalize); // reported
 return port.read(id).then(normalize).catch(toGuest); // fine
+```
+
+### `light-fp/no-hidden-rejection`
+
+A function that declares `Promise<Result<...>>` promises its caller a value for
+each failure. The rule reports an `await` or a `for await` of `Deno`, `fetch`,
+or `crypto` in such a function, in every layer, because the call can reject and
+the caller then never sees the failure. An `await` in a `try` with a `catch` is
+fine, and so is a chain with a `.catch` or a two-argument `.then`.
+
+```ts
+// @light-fp adapter
+export const readNote = async (
+  path: string,
+): Promise<Result<"unreadable", string>> => ok(await Deno.readTextFile(path)); // reported
+
+export const loadNote = (
+  path: string,
+): Promise<Result<"unreadable", string>> =>
+  handleThrow(() => Deno.readTextFile(path), () => "unreadable"); // fine
 ```
 
 ### `light-fp/no-discarded-values`
@@ -912,6 +932,10 @@ These limits are measured against the current implementation:
   `use(Deno)`, `ambient-names` reports the reference in domain files.
 - **A local table builder can reach an imported effect.** `pure-module` checks
   where the called function is declared, and not what it calls.
+- **`no-hidden-rejection` reads the declared return type and the start of the
+  call.** It does not see a return type that comes from a port, an alias of
+  `Promise<Result<...>>`, a host object in a parameter such as `kv.get(key)`, or
+  a host call inside `Promise.all`.
 - **Construction is refused only in domain files.** `operator-forms` reports
   every `new` in a domain file. In a prelude file, `pure-module` reports
   construction at module scope, and construction inside a function is allowed.
