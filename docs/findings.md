@@ -58,3 +58,35 @@ move the version pin in the skills.
   option is to permit a module-level call of a function that the same file
   declares, when every argument is a literal or a module constant. The other
   option is to keep the rule and document the pattern to use.
+
+### 2. `module-forms` reports a JSON import, and its hint cannot compile
+
+- **Status:** `proposed`
+- **Seen:** 2026-12-26, `hsx` (0.14.0), one report.
+- **Observed:** version 0.14.0 reports a default import in this module:
+
+  ```ts
+  import data from "./data.json" with { type: "json" };
+
+  export const version: string = data.version;
+  ```
+
+  The hint says to import the named export. A JSON module has only a default
+  export, and `deno check` rejects a named import from it with TS1544.
+- **Expected:** no report for a default import with `type: "json"`.
+
+### 3. `readonly-data` reports a tuple in a conditional type test
+
+- **Status:** `proposed`
+- **Seen:** 2026-12-26, `hsx` (0.14.0), three type aliases.
+- **Observed:** version 0.14.0 reports both tuples in this module:
+
+  ```ts
+  type IsNever<T> = [T] extends [never] ? true : false;
+  ```
+
+  The tuples hold no data. They stop the distribution of `T` over a union. The
+  autofix writes `readonly [T] extends readonly [never]`, which has the same
+  result and is harder to read.
+- **Expected:** no report for a tuple in the check type or the `extends` type of
+  a conditional type. The two branches stay in scope.
