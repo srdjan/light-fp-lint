@@ -35,7 +35,11 @@ move the version pin in the skills.
 
 ### 1. `pure-module` reports a fixed lookup table
 
-- **Status:** `proposed`
+- **Status:** `approved`, on main in `3e60c0d`. An initializer can call a
+  synchronous function that the same file declares. A call of an imported or a
+  native function stays reported. On 207 suppressions in local projects, 44
+  become unnecessary: one in private project A, and none in `effektive-lang`,
+  where the builders are imported.
 - **Seen:** 2026-12-26, private project A (0.7.5), 11 suppressions of
   `pure-module`. Four of them are private identity sets, which are a different
   case.
@@ -61,7 +65,7 @@ move the version pin in the skills.
 
 ### 2. `module-forms` reports a JSON import, and its hint cannot compile
 
-- **Status:** `proposed`
+- **Status:** `approved`, on main in `e258bc7`.
 - **Seen:** 2026-12-26, `hsx` (0.14.0), one report.
 - **Observed:** version 0.14.0 reports a default import in this module:
 
@@ -77,7 +81,7 @@ move the version pin in the skills.
 
 ### 3. `readonly-data` reports a tuple in a conditional type test
 
-- **Status:** `proposed`
+- **Status:** `approved`, on main in `029a57b`.
 - **Seen:** 2026-12-26, `hsx` (0.14.0), three type aliases.
 - **Observed:** version 0.14.0 reports both tuples in this module:
 
@@ -93,7 +97,11 @@ move the version pin in the skills.
 
 ### 4. An adapter rejects although its type promises a `Result`
 
-- **Status:** `proposed`
+- **Status:** `approved`, on main in `9c48fc3`, as the rule
+  `no-hidden-rejection`. It reports only an `await` of `Deno`, `fetch`, or
+  `crypto`, in every function that declares the type. In 7355 local files, about
+  540 awaits match the wider option, and most sampled calls already return a
+  `Result`.
 - **Seen:** 2026-12-26, a dev-team trial application (0.14.0), one file with
   four functions, from the full-stack template of the gotai skills.
 - **Observed:** version 0.14.0 and `deno check` report nothing in this adapter:
