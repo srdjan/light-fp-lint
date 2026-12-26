@@ -931,8 +931,9 @@ These limits are measured against the current implementation:
   stops at complex expressions such as regular expressions. An omitted binding
   can then produce an ambient diagnostic. For a bare ambient argument such as
   `use(Deno)`, `ambient-names` reports the reference in domain files.
-- **A local table builder can reach an imported effect.** `pure-module` checks
-  where the called function is declared, and not what it calls.
+- **A local table builder can reach an imported effect or return a mutable
+  value.** `pure-module` checks where the called function is declared, and not
+  what it calls. A module-level `WeakMap` from a local function is not reported.
 - **`no-hidden-rejection` reads the declared return type and the start of the
   call.** It does not see a return type that comes from a port, an alias of
   `Promise<Result<...>>`, a host object in a parameter such as `kv.get(key)`, or
