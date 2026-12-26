@@ -90,3 +90,33 @@ move the version pin in the skills.
   result and is harder to read.
 - **Expected:** no report for a tuple in the check type or the `extends` type of
   a conditional type. The two branches stay in scope.
+
+### 4. An adapter rejects although its type promises a `Result`
+
+- **Status:** `proposed`
+- **Seen:** 2026-12-26, a dev-team trial application (0.14.0), one file with
+  four functions, from the full-stack template of the gotai skills.
+- **Observed:** version 0.14.0 and `deno check` report nothing in this adapter:
+
+  ```ts
+  // @light-fp adapter
+  type Result<E, A> =
+    | { readonly _tag: "Ok"; readonly value: A }
+    | { readonly _tag: "Err"; readonly error: E };
+
+  export const readNote = async (
+    path: string,
+  ): Promise<Result<"unreadable", string>> => ({
+    _tag: "Ok",
+    value: await Deno.readTextFile(path),
+  });
+  ```
+
+  For a file that does not exist, the promise rejects with `NotFound`. The
+  caller handles `Err`, so its error page does not run.
+- **Expected:** a decision. One option is a rule for adapter files: report an
+  `await` outside a `try` in an exported function whose declared return type is
+  `Promise<Result<...>>`. It also reports an `await` on a call that already
+  returns a `Result`, because syntax does not show the type of the call. It
+  misses the template, where the type comes from the port and not from the
+  function. The other option is to keep this for the reviewer.
