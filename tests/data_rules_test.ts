@@ -32,6 +32,37 @@ Deno.test("readonly-data: exported inline annotations use the data policy", () =
   );
 });
 
+for (
+  const [name, source, count] of [
+    [
+      "both sides of the test",
+      `type IsNever<T> = [T] extends [never] ? true : false;`,
+      0,
+    ],
+    [
+      "an inferred element",
+      `type First<T> = T extends readonly [infer A, ...infer _] ? A : never;\ntype Pair<T> = T extends [infer A, [infer B]] ? A | B : never;`,
+      0,
+    ],
+    ["the true branch", `type Box<T> = [T] extends [never] ? [T] : T;`, 1],
+    ["the false branch", `type Box<T> = [T] extends [never] ? T : [T];`, 1],
+    [
+      "a branch of a conditional type inside a branch",
+      `type Box<T> = T extends string ? [T] extends [never] ? T : [T] : T;`,
+      1,
+    ],
+  ] as const
+) {
+  Deno.test(`readonly-data: a tuple in a conditional type, ${name}`, () => {
+    assertEquals(
+      diagnosticsFor("readonly-data", source).map((diagnostic) =>
+        diagnostic.message
+      ),
+      Array(count).fill("Tuples in data types are readonly."),
+    );
+  });
+}
+
 Deno.test("readonly-data: an exported named function checks parameter and return data", () => {
   const source = `export function pair(xs: number[]): [number, number] {
     const local: number[] = [];

@@ -362,7 +362,8 @@ nesting depth, including generic arguments and members of a discriminated union.
 In domain files, it also checks explicit parameter and return data annotations
 on exported functions and function-valued bindings. When a module imports a type
 named `Map`, `Set`, or `Array` with `import`, that name is not the built-in, and
-the rule does not report it.
+the rule does not report it. A tuple in the test of a conditional type, such as
+`[T] extends [never]`, holds no data and is not reported.
 
 Autofixable.
 

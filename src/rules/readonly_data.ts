@@ -219,6 +219,16 @@ export const readonlyData: Deno.lint.Rule = {
       frames.filter((frame) => frame.inData !== undefined).at(-1)?.inData ??
         false;
 
+    // `[T] extends [never]` compares types. A tuple on either side holds no data.
+    const inTypeTest = (node: Deno.lint.TSTupleType): boolean => {
+      const path = [...context.sourceCode.getAncestors(node), node];
+      return path.some((ancestor, index) =>
+        ancestor.type === "TSConditionalType" &&
+        (ancestor.checkType === path[index + 1] ||
+          ancestor.extendsType === path[index + 1])
+      );
+    };
+
     const isCallableProperty = (node: Deno.lint.TSPropertySignature): boolean =>
       node.typeAnnotation?.typeAnnotation.type === "TSFunctionType";
 
@@ -401,7 +411,7 @@ export const readonlyData: Deno.lint.Rule = {
       },
 
       TSTupleType(node) {
-        if (inAmbient() || !inData()) return;
+        if (inAmbient() || !inData() || inTypeTest(node)) return;
         const parent = node.parent;
         if (
           parent.type === "TSTypeOperator" && parent.operator === "readonly"
