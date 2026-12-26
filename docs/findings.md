@@ -35,7 +35,7 @@ move the version pin in the skills.
 
 ### 1. `pure-module` reports a fixed lookup table
 
-- **Status:** `approved`, on main in `3e60c0d`. An initializer can call a
+- **Status:** `released` in 0.15.0, from `3e60c0d`. An initializer can call a
   synchronous function that the same file declares. A call of an imported or a
   native function stays reported, with one report for each initializer. Of 204
   suppressions in three local projects, 35 become unnecessary: one in private
@@ -65,7 +65,7 @@ move the version pin in the skills.
 
 ### 2. `module-forms` reports a JSON import, and its hint cannot compile
 
-- **Status:** `approved`, on main in `e258bc7`.
+- **Status:** `released` in 0.15.0, from `e258bc7`.
 - **Seen:** 2026-12-26, `hsx` (0.14.0), one report.
 - **Observed:** version 0.14.0 reports a default import in this module:
 
@@ -81,7 +81,7 @@ move the version pin in the skills.
 
 ### 3. `readonly-data` reports a tuple in a conditional type test
 
-- **Status:** `approved`, on main in `029a57b`.
+- **Status:** `released` in 0.15.0, from `029a57b`.
 - **Seen:** 2026-12-26, `hsx` (0.14.0), three type aliases.
 - **Observed:** version 0.14.0 reports both tuples in this module:
 
@@ -97,7 +97,7 @@ move the version pin in the skills.
 
 ### 4. An adapter rejects although its type promises a `Result`
 
-- **Status:** `approved`, on main in `9c48fc3`, as the rule
+- **Status:** `released` in 0.15.0, from `9c48fc3`, as the rule
   `no-hidden-rejection`. It reports only an `await` of `Deno`, `fetch`, or
   `crypto`, in every function that declares the type. In 7355 local files, about
   540 awaits match the wider option, and most sampled calls already return a
