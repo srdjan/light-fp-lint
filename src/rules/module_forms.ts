@@ -35,7 +35,7 @@ export const moduleForms: Deno.lint.Rule = {
 
     return {
       Program(node) {
-        if (!NON_TS_EXTENSION.test(context.filename.split(/[?#]/, 1)[0])) {
+        if (!NON_TS_EXTENSION.test(context.filename.replace(/[?#].*$/s, ""))) {
           return;
         }
         context.report({

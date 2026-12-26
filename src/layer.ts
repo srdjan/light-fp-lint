@@ -83,7 +83,8 @@ export function pathWithinRoot(
 }
 
 function pathWithoutDecoration(filename: string): string {
-  return toPosix(filename).split("?")[0].split("#")[0];
+  const beforeQuery = toPosix(filename).split("?")[0] ?? "";
+  return beforeQuery.split("#")[0] ?? "";
 }
 
 function lintableStem(filename: string): string | undefined {

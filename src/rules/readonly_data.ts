@@ -401,12 +401,12 @@ export const readonlyData: Deno.lint.Rule = {
           node,
           message: "Arrays in data types are readonly.",
           hint: "Write `readonly T[]`, and build new arrays with a spread.",
-          fix: parent.type === "TSArrayType"
-            ? undefined
-            : (fixer) =>
+          ...(parent.type !== "TSArrayType" && {
+            fix: (fixer) =>
               node.elementType.type === "TSArrayType"
                 ? fixer.replaceText(node, readonlyArrayText(node))
                 : fixer.insertTextBefore(node, "readonly "),
+          }),
         });
       },
 
@@ -449,17 +449,20 @@ export const readonlyData: Deno.lint.Rule = {
         if (inAmbient() || !inData()) return;
         if (isLocalObjectAlias(node.typeName.name, node)) return;
         const element = node.typeArguments?.params[0];
+        const fixed = node.typeName.name !== "Array"
+          ? { target: node.typeName, text: replacement }
+          : element && {
+            target: node,
+            text: `readonly ${elementText(element)}[]`,
+          };
         context.report({
           node: node.typeName,
           message:
             `${node.typeName.name} is mutable; data types use ${replacement}.`,
           hint: `Build a new ${replacement} instead of mutating one in place.`,
-          fix: node.typeName.name !== "Array"
-            ? (fixer) => fixer.replaceText(node.typeName, replacement)
-            : element
-            ? (fixer) =>
-              fixer.replaceText(node, `readonly ${elementText(element)}[]`)
-            : undefined,
+          ...(fixed && {
+            fix: (fixer) => fixer.replaceText(fixed.target, fixed.text),
+          }),
         });
       },
     };

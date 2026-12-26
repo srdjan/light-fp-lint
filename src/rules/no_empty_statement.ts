@@ -35,17 +35,12 @@ export const noEmptyStatement: Deno.lint.Rule = {
       statements: readonly Deno.lint.Node[],
       end: number,
     ): void => {
-      const bounds = [
-        start,
-        ...statements.flatMap((statement) => statement.range),
-        end,
-      ];
-      for (let index = 0; index < bounds.length; index += 2) {
-        const offset = codeBetween(bounds[index], bounds[index + 1]).search(
-          /\S/,
-        );
+      const ends = [start, ...statements.map(({ range }) => range[1])];
+      for (const [index, from] of ends.entries()) {
+        const to = statements[index]?.range[0] ?? end;
+        const offset = codeBetween(from, to).search(/\S/);
         if (offset === -1) continue;
-        const at = bounds[index] + offset;
+        const at = from + offset;
         context.report({
           range: [at, at + 1],
           message: HIDDEN_MESSAGE,

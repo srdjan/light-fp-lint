@@ -37,7 +37,7 @@ export const requireIgnoreReason: Deno.lint.Rule = {
 
           const fileMatch = IGNORE_FILE.exec(text);
           if (fileMatch) {
-            const { rules } = splitReason(fileMatch[1]);
+            const { rules } = splitReason(fileMatch[1] ?? "");
             if (rules.length > 0 && !namesLightFp(rules)) continue;
             context.report({
               range: comment.range,
@@ -51,7 +51,7 @@ export const requireIgnoreReason: Deno.lint.Rule = {
 
           const match = IGNORE_LINE.exec(text);
           if (!match) continue;
-          const { rules, reason } = splitReason(match[1]);
+          const { rules, reason } = splitReason(match[1] ?? "");
           if (!namesLightFp(rules)) continue;
 
           if (/\brequire-ignore-reason\b/.test(rules)) {

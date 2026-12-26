@@ -65,13 +65,12 @@ export const noHiddenRejection: Deno.lint.Rule = {
     const isBound = valueBindingQuery(context.sourceCode);
 
     const leavesResultFunction = (node: Deno.lint.Node): boolean => {
-      const path = [...context.sourceCode.getAncestors(node), node];
-      for (let index = path.length - 2; index >= 0; index--) {
-        const ancestor = path[index];
+      const ancestors = context.sourceCode.getAncestors(node);
+      for (const [index, ancestor] of [...ancestors.entries()].reverse()) {
         if (FUNCTIONS.has(ancestor.type)) return promisesResult(ancestor);
         if (
           ancestor.type === "TryStatement" && ancestor.handler &&
-          ancestor.block === path[index + 1]
+          ancestor.block === (ancestors[index + 1] ?? node)
         ) return false;
       }
       return false;

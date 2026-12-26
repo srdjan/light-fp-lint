@@ -176,3 +176,31 @@ Deno.test("package: local marketplace installs this checkout", async () => {
     category: "Productivity",
   }]);
 });
+
+Deno.test("package: a project with stricter type options can import the source", async () => {
+  const project = await Deno.makeTempDir({ prefix: "light-fp-strict-" });
+  try {
+    await Deno.writeTextFile(
+      join(project, "deno.json"),
+      JSON.stringify({
+        compilerOptions: {
+          noUncheckedIndexedAccess: true,
+          exactOptionalPropertyTypes: true,
+        },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(project, "main.ts"),
+      `import plugin from ${
+        JSON.stringify(join(root, "src", "mod.ts"))
+      };\nconsole.log(plugin.name);\n`,
+    );
+    const { code, stderr } = await new Deno.Command(Deno.execPath(), {
+      args: ["check", "main.ts"],
+      cwd: project,
+    }).output();
+    assertEquals(code, 0, new TextDecoder().decode(stderr));
+  } finally {
+    await Deno.remove(project, { recursive: true });
+  }
+});
