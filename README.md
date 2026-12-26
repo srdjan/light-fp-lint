@@ -468,7 +468,8 @@ row names the ZTS diagnostic code that the restriction comes from.
 
 Domain code uses TypeScript files, named imports, and exports declared in the
 module that exports them. Relative side-effect imports and dynamic `import()`
-stay with `layer-boundary`.
+stay with `layer-boundary`. A default import `with { type: "json" }` is fine,
+because a JSON module has no named export.
 
 | Refused form                                                | Write instead                                                   | ZTS code |
 | ----------------------------------------------------------- | --------------------------------------------------------------- | -------- |

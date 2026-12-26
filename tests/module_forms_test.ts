@@ -65,6 +65,16 @@ check("module-forms", [
     expect: fires("module-forms"),
   },
   {
+    name: "default import of a JSON module is its only export",
+    source: `import data from "./data.json" with { type: "json" };`,
+    expect: silent,
+  },
+  {
+    name: "default import with another attribute",
+    source: `import x from "./x.ts" with { type: "text" };`,
+    expect: fires("module-forms"),
+  },
+  {
     name: "namespace import",
     source: `import * as x from "./x.ts";`,
     expect: fires("module-forms"),

@@ -10,6 +10,10 @@ const NON_TS_EXTENSION = /\.(?:js|jsx|mjs|cjs)$/;
 const nameOf = (name: Deno.lint.Identifier | Deno.lint.StringLiteral): string =>
   name.type === "Identifier" ? name.name : name.value;
 
+const isJsonImport = (node: Deno.lint.Node): boolean =>
+  node.type === "ImportDeclaration" &&
+  node.attributes.some((attribute) => attribute.value.value === "json");
+
 /**
  * `light-fp/module-forms`: domain code uses TypeScript files, named imports, and
  * named exports declared in the module that exports them. Each import and
@@ -56,6 +60,8 @@ export const moduleForms: Deno.lint.Rule = {
       },
 
       ImportDefaultSpecifier(node) {
+        // A JSON module has no named export.
+        if (isJsonImport(node.parent)) return;
         context.report({
           node,
           message: "A default import hides the name the module exports.",
