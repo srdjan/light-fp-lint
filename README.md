@@ -443,9 +443,10 @@ member is present, and for `Readonly<Ref>`, `Readonly<A | B>`, and
 `Readonly<Record<...>>`. Nested wrappers can need two `--fix` passes.
 
 Private function signatures and local accumulators can use mutable annotations.
-Method, function-property, call, and constructor signatures nested inside a data
-declaration stay exempt. Ordinary data surrounding a callable member remains
-subject to the rule.
+A property that holds a function also needs `readonly`. The parameters and the
+result inside the function type stay outside the policy. Method, call, and
+constructor signatures nested inside a data declaration stay exempt. Ordinary
+data surrounding a callable member remains subject to the rule.
 
 ### `light-fp/no-oo`
 

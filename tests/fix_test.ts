@@ -96,6 +96,12 @@ assertFix(
 );
 
 assertFix(
+  "a function property gains readonly, and its signature stays unchanged",
+  `type A = { run: (items: number[]) => { value: number } };`,
+  `type A = { readonly run: (items: number[]) => { value: number } };`,
+);
+
+assertFix(
   "a mutable array gains readonly",
   `type A = { readonly xs: string[] };`,
   `type A = { readonly xs: readonly string[] };`,

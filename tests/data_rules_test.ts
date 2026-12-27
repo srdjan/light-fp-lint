@@ -146,7 +146,7 @@ for (
     ],
     [
       "readonly signatures with nested callable positions",
-      `export function read(input: { readonly xs: readonly number[]; handler: (items: number[]) => { value: number } }): readonly [number] { return [input.xs.length]; }`,
+      `export function read(input: { readonly xs: readonly number[]; readonly handler: (items: number[]) => { value: number } }): readonly [number] { return [input.xs.length]; }`,
       [],
     ],
     [
@@ -196,7 +196,7 @@ Deno.test("readonly-data: callable annotations stay outside the data policy", ()
       load(input: { id: string }): { value: string };
     }`,
     `interface Port {
-      load: (input: { id: string }) => { value: string };
+      readonly load: (input: { id: string }) => { value: string };
     }`,
     `type Handler = (input: { id: string }) => { value: string };`,
     `type Factory = new (input: { id: string }) => { value: string };`,
@@ -212,6 +212,51 @@ Deno.test("readonly-data: callable annotations stay outside the data policy", ()
     assertEquals(diagnosticsFor("readonly-data", source).length, 0, source);
   }
 });
+
+for (
+  const [name, source, count] of [
+    [
+      "a type literal",
+      `type Port = { run: (input: { id: string }) => string[] };`,
+      1,
+    ],
+    [
+      "an interface",
+      `interface Port { run: (input: { id: string }) => string[] }`,
+      1,
+    ],
+    [
+      "an exported parameter annotation",
+      `export const use = (port: { run: (xs: number[]) => number[] }) => port;`,
+      1,
+    ],
+    [
+      "a readonly member",
+      `type Port = { readonly run: (input: { id: string }) => string[] };`,
+      0,
+    ],
+    [
+      "an ambient interface",
+      `declare interface Port { run: (input: { id: string }) => string[] }`,
+      0,
+    ],
+    [
+      "a method signature",
+      `type Port = { run(input: { id: string }): string[] };`,
+      0,
+    ],
+  ] as const
+) {
+  Deno.test(`readonly-data: a function property in ${name}`, () => {
+    assertEquals(
+      diagnosticsFor("readonly-data", source).map((diagnostic) => [
+        diagnostic.message,
+        source.slice(...diagnostic.range),
+      ]),
+      Array(count).fill(["Data properties are readonly.", "run"]),
+    );
+  });
+}
 
 Deno.test("readonly-data: declarations apply the policy at every data node", () => {
   const source = `type Data = {

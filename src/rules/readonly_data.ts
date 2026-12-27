@@ -57,6 +57,9 @@ type Signature =
  * data or callable declaration above it decides whether it is data. Explicit
  * annotations of exported domain signatures also open a data frame. Any
  * enclosing ambient declaration (module or `declare` interface) exempts it.
+ *
+ * A property that holds a function is data, so it needs `readonly`. The function
+ * type is a callable position, so its parameters and result are not data.
  */
 export const readonlyData: Deno.lint.Rule = {
   create(context) {
@@ -229,9 +232,6 @@ export const readonlyData: Deno.lint.Rule = {
       );
     };
 
-    const isCallableProperty = (node: Deno.lint.TSPropertySignature): boolean =>
-      node.typeAnnotation?.typeAnnotation.type === "TSFunctionType";
-
     // The literal inside `Readonly<{ ... }>`, when that is the only argument.
     const readonlyLiteralOf = (
       node: Deno.lint.Node | undefined,
@@ -367,8 +367,8 @@ export const readonlyData: Deno.lint.Rule = {
       },
 
       TSPropertySignature(node) {
-        if (inAmbient() || isCallableProperty(node)) return;
-        if (!inData() || node.readonly || isReadonlyWrapped(node)) return;
+        if (inAmbient() || !inData()) return;
+        if (node.readonly || isReadonlyWrapped(node)) return;
         context.report({
           node: node.key,
           message: "Data properties are readonly.",
