@@ -1,7 +1,7 @@
 # fp-sound-lint compared with light-fp-lint - Report
 
-Status: proposed on 2026-12-27. This document changes no rule and authorizes no
-code edit. The user approves each item by its label.
+Status: approved on 2026-12-27, with option A for D1 and D2. The plan is
+`2026-12-27-fp-sound-lint-additions-plan.md`.
 
 ## Result
 
@@ -310,10 +310,11 @@ change, and one commit. The order is B1, A3, A4, A1, A6, A5, A2, and A7. The
 first three give at most one report each. A2 comes late because it has no
 autofix.
 
-`metadoor` and `effektive-lang` load this plugin from a local path with no
-version pin. Each rule commit changes their lint result at once. The expected
-totals are 89 new reports in `metadoor` and 168 in `effektive-lang`. An autofix
-covers 67 and 167 of them.
+`metadoor`, `effektive-lang`, and nine other local projects load this plugin
+from a local path with no version pin. Each rule commit on `main` changes their
+lint result at once. The expected totals are 89 new reports in `metadoor` and
+168 in `effektive-lang`. An autofix covers 67 and 167 of them. The first version
+of this report named only two projects, which was wrong.
 
 ## Decisions
 
