@@ -128,3 +128,19 @@ move the version pin in the skills.
   returns a `Result`, because syntax does not show the type of the call. It
   misses the template, where the type comes from the port and not from the
   function. The other option is to keep this for the reviewer.
+
+### 5. The `readonly-data` fix of `Array<T>[]` does not compile
+
+- **Status:** `proposed`.
+- **Seen:** 2026-12-27, `light-fp-lint` (0.15.0), during work on the `Record`
+  report. No project code had this form.
+- **Observed:** `deno lint --fix` changes this type:
+
+  ```ts
+  export type A = { readonly xs: Array<string>[] };
+  ```
+
+  The result is `readonly readonly string[][]`. The compiler reports TS1354. Two
+  fixes start at the same offset, and Deno applies both in one pass.
+- **Expected:** `readonly (readonly string[])[]`. The outer array can wait for
+  the next pass, as it does for a `Record` element.
