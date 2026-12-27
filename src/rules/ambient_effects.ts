@@ -1,6 +1,11 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { localValueExport, memberName, valueBindingQuery } from "../ast.ts";
+import {
+  localValueExport,
+  memberName,
+  ownEntry,
+  valueBindingQuery,
+} from "../ast.ts";
 import { layerOf } from "../layer.ts";
 
 /** Ambient objects the domain must never reach. */
@@ -60,10 +65,10 @@ const firstCapability = (
 ): string | undefined => capabilities && Object.values(capabilities)[0];
 
 const capabilityOf = (name: string): string | undefined =>
-  AMBIENT_OBJECTS[name] ??
-    AMBIENT_CALLS[name] ??
-    firstCapability(AMBIENT_MEMBERS[name]) ??
-    AMBIENT_CONSTRUCTORS[name];
+  ownEntry(AMBIENT_OBJECTS, name) ??
+    ownEntry(AMBIENT_CALLS, name) ??
+    firstCapability(ownEntry(AMBIENT_MEMBERS, name)) ??
+    ownEntry(AMBIENT_CONSTRUCTORS, name);
 
 /**
  * `light-fp/no-ambient-effects`: a domain file reaches no ambient effect
@@ -122,24 +127,24 @@ export const noAmbientEffects: Deno.lint.Rule = {
         const object = unboundNameOf(node.object);
         if (!object) return;
 
-        const ambient = AMBIENT_OBJECTS[object];
+        const ambient = ownEntry(AMBIENT_OBJECTS, object);
         if (ambient) {
           report(node, `\`${object}\``, ambient);
           return;
         }
 
-        const members = AMBIENT_MEMBERS[object];
+        const members = ownEntry(AMBIENT_MEMBERS, object);
         if (!members) return;
         const property = memberName(node);
         if (!property) return;
-        const capability = members[property];
+        const capability = ownEntry(members, property);
         if (capability) report(node, `\`${object}.${property}()\``, capability);
       },
 
       CallExpression(node) {
         const callee = unboundNameOf(node.callee);
         if (!callee) return;
-        const capability = AMBIENT_CALLS[callee];
+        const capability = ownEntry(AMBIENT_CALLS, callee);
         if (capability) report(node, `\`${callee}()\``, capability);
       },
 
@@ -163,7 +168,7 @@ export const noAmbientEffects: Deno.lint.Rule = {
           return;
         }
 
-        const capability = AMBIENT_CONSTRUCTORS[callee];
+        const capability = ownEntry(AMBIENT_CONSTRUCTORS, callee);
         if (capability) report(node, `\`new ${callee}()\``, capability);
       },
     };

@@ -28,6 +28,15 @@ export const childValuesOf = (value: unknown): readonly unknown[] => {
     .map((key) => Reflect.get(value, key));
 };
 
+/**
+ * The entry that a lookup table holds under `key`. The key can come from the
+ * linted file, so a name such as `toString` must not find `Object.prototype`.
+ */
+export const ownEntry = <T>(
+  table: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined => Object.hasOwn(table, key) ? table[key] : undefined;
+
 export type SyntaxNode = Deno.lint.Node | Deno.lint.TSParameterProperty;
 
 export const isNode = (value: unknown): value is SyntaxNode =>

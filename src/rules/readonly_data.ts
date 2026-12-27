@@ -1,6 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { localValueExport } from "../ast.ts";
+import { localValueExport, ownEntry } from "../ast.ts";
 import { layerOf } from "../layer.ts";
 
 const CALLABLE_TYPES = new Set([
@@ -444,7 +444,7 @@ export const readonlyData: Deno.lint.Rule = {
           });
         }
         if (node.typeName.type !== "Identifier") return;
-        const replacement = MUTABLE_COLLECTIONS[node.typeName.name];
+        const replacement = ownEntry(MUTABLE_COLLECTIONS, node.typeName.name);
         if (!replacement || importedNames.has(node.typeName.name)) return;
         if (inAmbient() || !inData()) return;
         if (isLocalObjectAlias(node.typeName.name, node)) return;

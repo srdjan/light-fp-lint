@@ -222,6 +222,12 @@ Deno.test("readonly-data: declarations apply the policy at every data node", () 
   assertEquals(diagnosticsFor("readonly-data", source).length, 5);
 });
 
+Deno.test("readonly-data: a type may share its name with an Object.prototype member", () => {
+  const source = `type toString = { readonly a: number };
+    export type A = { readonly x: toString; readonly y: constructor };`;
+  assertEquals(diagnosticsFor("readonly-data", source).length, 0);
+});
+
 Deno.test("readonly-data: Array is a mutable collection", () => {
   const source = `type Data = { readonly xs: Array<string> };`;
   assertEquals(diagnosticsFor("readonly-data", source).length, 1);

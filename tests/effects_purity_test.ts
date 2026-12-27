@@ -54,6 +54,16 @@ for (
   });
 }
 
+Deno.test("no-ambient-effects: a name that Object.prototype holds is not an ambient effect", () => {
+  const source =
+    `export const f = (): unknown => [toString(), constructor.name];
+    export const g = valueOf;`;
+  assertEquals(
+    ruleIds(source).filter((id) => id === "light-fp/no-ambient-effects"),
+    [],
+  );
+});
+
 Deno.test("no-ambient-effects: calling global Date reads the clock", () => {
   assertEquals(
     ruleIds(`export const read = (): string => Date();`),
