@@ -1,5 +1,5 @@
-import { assertEquals } from "@std/assert";
-import { diagnose, DOMAIN } from "./harness.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import { checkCompiler, diagnose, DOMAIN } from "./harness.ts";
 
 type FixEdit = ReturnType<Deno.lint.Fixer["replaceTextRange"]>;
 
@@ -96,6 +96,12 @@ assertFix(
 );
 
 assertFix(
+  "a function property gains readonly, and its signature stays unchanged",
+  `type A = { run: (items: number[]) => { value: number } };`,
+  `type A = { readonly run: (items: number[]) => { value: number } };`,
+);
+
+assertFix(
   "a mutable array gains readonly",
   `type A = { readonly xs: string[] };`,
   `type A = { readonly xs: readonly string[] };`,
@@ -148,6 +154,42 @@ assertFix(
 );
 
 assertFix(
+  "a Record gains a Readonly wrapper",
+  `type A = { readonly m: Record<string, number> };`,
+  `type A = { readonly m: Readonly<Record<string, number>> };`,
+);
+
+assertFix(
+  "a Record of arrays is fixed at both levels",
+  `type A = { readonly m: Record<string, string[]> };`,
+  `type A = { readonly m: Readonly<Record<string, readonly string[]>> };`,
+);
+
+assertFix(
+  "a Record of Records is wrapped at both levels",
+  `type A = Record<string, Record<string, number>>;`,
+  `type A = Readonly<Record<string, Readonly<Record<string, number>>>>;`,
+);
+
+assertFix(
+  "an array of Records converges",
+  `type A = { readonly xs: Record<string, number>[] };`,
+  `type A = { readonly xs: readonly Readonly<Record<string, number>>[] };`,
+);
+
+assertFix(
+  "an Array of Records converges",
+  `type A = { readonly xs: Array<Record<string, number>> };`,
+  `type A = { readonly xs: readonly Readonly<Record<string, number>>[] };`,
+);
+
+assertFix(
+  "a module constant is fixed like a data type",
+  `export const t: Record<string, string[]> = {};`,
+  `export const t: Readonly<Record<string, readonly string[]>> = {};`,
+);
+
+assertFix(
   "an index signature gains readonly",
   `type A = { [k: string]: string };`,
   `type A = { readonly [k: string]: string };`,
@@ -173,8 +215,8 @@ assertFix(
 
 assertFix(
   "a Readonly literal keeps its wrapper when a method is present",
-  `type A = Readonly<{ a: string; load(): void }>;`,
-  `type A = Readonly<{ a: string; load(): void }>;`,
+  `type A = Readonly<{ a: string; [load](): void }>;`,
+  `type A = Readonly<{ a: string; [load](): void }>;`,
 );
 
 assertFix(
@@ -290,7 +332,16 @@ Deno.test("fix: real CLI converges on type-correct nested arrays and tuples", as
   try {
     await Deno.writeTextFile(
       path,
-      `export type B = { readonly a: number[][] };\nexport type Pairs = readonly [number][];\n`,
+      `export type B = { readonly a: number[][] };
+export type Pairs = readonly [number][];
+export type Named = Array<string>[];
+export type NamedTwice = Array<Array<string>>;
+export type NamedDeep = Array<string>[][];
+export type NamedLength = Array<string>["length"];
+export type Length = string[]["length"];
+export type First = [number, string][0];
+export type Optional = [Array<string>?, string[]?, [number]?];
+`,
     );
     const lint = await new Deno.Command(Deno.execPath(), {
       args: ["lint", "--fix", "--config", config, path],
@@ -306,7 +357,16 @@ Deno.test("fix: real CLI converges on type-correct nested arrays and tuples", as
     );
     assertEquals(
       await Deno.readTextFile(path),
-      `export type B = { readonly a: readonly (readonly number[])[] };\nexport type Pairs = readonly (readonly [number])[];\n`,
+      `export type B = { readonly a: readonly (readonly number[])[] };
+export type Pairs = readonly (readonly [number])[];
+export type Named = readonly (readonly string[])[];
+export type NamedTwice = readonly (readonly string[])[];
+export type NamedDeep = readonly (readonly (readonly string[])[])[];
+export type NamedLength = (readonly string[])["length"];
+export type Length = (readonly string[])["length"];
+export type First = (readonly [number, string])[0];
+export type Optional = readonly [(readonly string[])?, (readonly string[])?, (readonly [number])?];
+`,
     );
 
     const check = await new Deno.Command(Deno.execPath(), {
@@ -335,6 +395,9 @@ Deno.test("fix: every emitted fix typechecks", async () => {
     `declare interface Ambient { value: string }`,
     `export {}; declare global { interface Ambient { value: string } }`,
     `declare const S: unique symbol; type A = { [S]: string };`,
+    `type A = { m: Record<string, Record<string, string[]>> };`,
+    `type A = { xs: Record<string, number>[] };`,
+    `export const t: Record<string, number[]> = {};`,
   ];
   for (const source of sources) {
     const fixed = applyFixes(source);
@@ -357,4 +420,47 @@ Deno.test("fix: every emitted fix typechecks", async () => {
       await Deno.remove(path);
     }
   }
+});
+
+assertFix(
+  "a method signature becomes a readonly function property",
+  `type P = { run(a: string): string };`,
+  `type P = { readonly run: (a: string) => string };`,
+);
+
+assertFix(
+  "a generic method signature keeps its type parameters",
+  `interface P { map<T>(value: T): readonly T[]; }`,
+  `interface P { readonly map: <T>(value: T) => readonly T[]; }`,
+);
+
+assertFix(
+  "an optional method signature stays optional",
+  `type P = { run?(a: string): string, stop: string };`,
+  `type P = { readonly run?: (a: string) => string, readonly stop: string };`,
+);
+
+assertFix(
+  "a method signature keeps its quoted key and comments",
+  `type P = { "a-b" /* key */ ?(x: string /* x */) // end\n: string };`,
+  `type P = { readonly "a-b"?: /* key */ (x: string /* x */) // end\n=> string };`,
+);
+
+assertFix(
+  "a method signature with a computed key or no return type has no fix",
+  `type P = { [key](a: string): string; run(a: string) };`,
+  `type P = { [key](a: string): string; run(a: string) };`,
+);
+
+Deno.test("fix: the function property restores the strict parameter check", async () => {
+  const method = `type Animal = { readonly name: string };
+type Dog = Animal & { readonly bark: string };
+type Feeder = { feed(d: Animal): string };
+const dogOnly = (d: Dog): string => d.bark;
+export const feeder: Feeder = { feed: dogOnly };`;
+  const unsound = await checkCompiler(method);
+  assertEquals(unsound.ok, true, unsound.stderr);
+  const sound = await checkCompiler(applyFixes(method));
+  assertEquals(sound.ok, false, sound.stderr);
+  assertStringIncludes(sound.stderr, "TS2322");
 });

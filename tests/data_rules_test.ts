@@ -146,7 +146,7 @@ for (
     ],
     [
       "readonly signatures with nested callable positions",
-      `export function read(input: { readonly xs: readonly number[]; handler: (items: number[]) => { value: number } }): readonly [number] { return [input.xs.length]; }`,
+      `export function read(input: { readonly xs: readonly number[]; readonly handler: (items: number[]) => { value: number } }): readonly [number] { return [input.xs.length]; }`,
       [],
     ],
     [
@@ -196,7 +196,7 @@ Deno.test("readonly-data: callable annotations stay outside the data policy", ()
       load(input: { id: string }): { value: string };
     }`,
     `interface Port {
-      load: (input: { id: string }) => { value: string };
+      readonly load: (input: { id: string }) => { value: string };
     }`,
     `type Handler = (input: { id: string }) => { value: string };`,
     `type Factory = new (input: { id: string }) => { value: string };`,
@@ -213,6 +213,51 @@ Deno.test("readonly-data: callable annotations stay outside the data policy", ()
   }
 });
 
+for (
+  const [name, source, count] of [
+    [
+      "a type literal",
+      `type Port = { run: (input: { id: string }) => string[] };`,
+      1,
+    ],
+    [
+      "an interface",
+      `interface Port { run: (input: { id: string }) => string[] }`,
+      1,
+    ],
+    [
+      "an exported parameter annotation",
+      `export const use = (port: { run: (xs: number[]) => number[] }) => port;`,
+      1,
+    ],
+    [
+      "a readonly member",
+      `type Port = { readonly run: (input: { id: string }) => string[] };`,
+      0,
+    ],
+    [
+      "an ambient interface",
+      `declare interface Port { run: (input: { id: string }) => string[] }`,
+      0,
+    ],
+    [
+      "a method signature",
+      `type Port = { run(input: { id: string }): string[] };`,
+      0,
+    ],
+  ] as const
+) {
+  Deno.test(`readonly-data: a function property in ${name}`, () => {
+    assertEquals(
+      diagnosticsFor("readonly-data", source).map((diagnostic) => [
+        diagnostic.message,
+        source.slice(...diagnostic.range),
+      ]),
+      Array(count).fill(["Data properties are readonly.", "run"]),
+    );
+  });
+}
+
 Deno.test("readonly-data: declarations apply the policy at every data node", () => {
   const source = `type Data = {
     xs: string[];
@@ -220,6 +265,12 @@ Deno.test("readonly-data: declarations apply the policy at every data node", () 
     [key: string]: unknown;
   };`;
   assertEquals(diagnosticsFor("readonly-data", source).length, 5);
+});
+
+Deno.test("readonly-data: a type may share its name with an Object.prototype member", () => {
+  const source = `type toString = { readonly a: number };
+    export type A = { readonly x: toString; readonly y: constructor };`;
+  assertEquals(diagnosticsFor("readonly-data", source).length, 0);
 });
 
 Deno.test("readonly-data: Array is a mutable collection", () => {
@@ -559,3 +610,141 @@ export type Expression = string | Map;`;
     1,
   );
 });
+
+const recordReport = [
+  "Record is mutable; data types use Readonly<Record<K, V>>.",
+  "Rebuild the record with a spread instead of assigning to it.",
+  "Record",
+] as const;
+
+for (
+  const [name, source, count] of [
+    ["a type alias", `type A = Record<string, number>;`, 1],
+    ["a union member", `type A = Record<string, number> | null;`, 1],
+    [
+      "an interface property",
+      `interface A { readonly m: Record<string, number> }`,
+      1,
+    ],
+    [
+      "both sides of an exported signature",
+      `export const f = (m: Record<string, number>): Record<string, number> => m;`,
+      2,
+    ],
+    [
+      "Partial without Readonly",
+      `type A = Partial<Record<string, number>>;`,
+      1,
+    ],
+    [
+      "a type argument inside a conditional test",
+      `type A<T> = T extends Box<Record<string, number>> ? T : never;`,
+      1,
+    ],
+    [
+      "a conditional branch",
+      `type A<T> = T extends string ? Record<T, number> : never;`,
+      1,
+    ],
+    [
+      "the only argument of Readonly",
+      `type A = Readonly<Record<string, number>>;`,
+      0,
+    ],
+    [
+      "Partial or Required inside Readonly",
+      `type A = Readonly<Partial<Record<string, number>>>;
+      type B = Readonly<Required<Partial<Record<string, number>>>>;`,
+      0,
+    ],
+    [
+      "an imported type of that name",
+      `import type { Record } from "./record.ts";\nexport type A = { readonly m: Record };`,
+      0,
+    ],
+    [
+      "a local type alias of that name",
+      `type Record<K, V> = ReadonlyMap<K, V>;\nexport type A = Record<string, number>;`,
+      0,
+    ],
+    [
+      "a local interface of that name",
+      `export interface Record { readonly id: string }\nexport type A = readonly Record[];`,
+      0,
+    ],
+    [
+      "the check type of a conditional type",
+      `type A<K extends string> = Record<K, 1> extends object ? K : never;`,
+      0,
+    ],
+    [
+      "the extends type of a conditional type",
+      `type A<T> = T extends Record<string, unknown> ? T : never;`,
+      0,
+    ],
+    ["a private signature", `const f = (m: Record<string, number>) => m;`, 0],
+    [
+      "an ambient interface",
+      `declare interface A { readonly m: Record<string, number> }`,
+      0,
+    ],
+  ] as const
+) {
+  Deno.test(`readonly-data: a Record in ${name}`, () => {
+    assertEquals<readonly (readonly (string | undefined)[])[]>(
+      diagnosticsFor("readonly-data", source).map((diagnostic) => [
+        diagnostic.message,
+        diagnostic.hint,
+        source.slice(...diagnostic.range),
+      ]),
+      Array(count).fill(recordReport),
+    );
+  });
+}
+
+for (
+  const [name, source, expected] of [
+    ["an exported array", `export const xs: string[] = [];`, ["string[]"]],
+    [
+      "a private table",
+      `const t: Record<string, number> = {};`,
+      ["Record"],
+    ],
+    ["a private object", `const c: { a: number } = { a: 1 };`, ["a"]],
+    [
+      "a later export list",
+      `const xs: number[] = [];\nexport { xs };`,
+      ["number[]"],
+    ],
+    [
+      "a local accumulator in a function",
+      `export function read(): number { const xs: number[] = []; return xs.length; }`,
+      [],
+    ],
+    [
+      "a private function annotation",
+      `const run: (xs: number[]) => number[] = (xs) => xs;`,
+      [],
+    ],
+    [
+      "a destructured binding",
+      `const [a]: [number] = [1];`,
+      [],
+    ],
+    ["an ambient constant", `declare const xs: string[];`, []],
+    [
+      "a prelude constant",
+      `// @light-fp prelude\nexport const xs: string[] = [];`,
+      [],
+    ],
+  ] as const
+) {
+  Deno.test(`readonly-data: a module constant, ${name}`, () => {
+    assertEquals<readonly string[]>(
+      diagnosticsFor("readonly-data", source).map((diagnostic) =>
+        source.slice(...diagnostic.range)
+      ),
+      expected,
+    );
+  });
+}

@@ -158,6 +158,142 @@ check("pure-module", [
     filename: ADAPTER,
     expect: silent,
   },
+  // A write from a function to a binding of the module keeps state.
+  {
+    name: "a member write to a module const",
+    source:
+      `const cache = { hits: 0 };\nexport const hit = (): void => { cache.hits = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a nested member write",
+    source:
+      `const cache = { a: { b: 0 } };\nexport function put(): void { cache.a.b = 1; }`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "an index write",
+    source:
+      `const cache: Record<string, number> = {};\nexport const put = (k: string): void => { cache[k] = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "an update of a module member",
+    source:
+      `const counter = { n: 0 };\nexport const next = (): number => counter.n++;`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a delete of a module member",
+    source:
+      `const cache: { a?: number } = {};\nexport const drop = (): boolean => delete cache.a;`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "each write is one report",
+    source:
+      `const cache = { a: 0, b: 0 };\nexport const put = (): void => { cache.a = 1; cache.b += 1; };`,
+    expect: fires("pure-module", 2),
+  },
+  {
+    name: "a write to a member of an import",
+    source:
+      `import { config } from "./config.ts";\nexport const put = (): void => { config.debug = true; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a member of an exported const",
+    source:
+      `export const cache = { a: 0 };\nexport const put = (): void => { cache.a = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a property of a module function",
+    source:
+      `function next(): void {}\nexport const put = (): void => { next.count = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a function that writes its own property",
+    source: `export function next(): void { next.count = 1; }`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a member of a default export in a prelude file",
+    source:
+      `// @light-fp prelude\nexport default function next(): void {}\nexport const put = (): void => { next.count = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to module state in a prelude file",
+    source:
+      `// @light-fp prelude\nconst cache = { a: 0 };\nexport const put = (): void => { cache.a = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a member of a parameter",
+    source:
+      `const cache = { a: 0 };\nexport const put = (cache: { a: number }): void => { cache.a = 1; };`,
+    expect: silent,
+  },
+  {
+    name: "a write to a member of a local const",
+    source:
+      `export const make = (): { a: number } => { const out = { a: 0 }; out.a = 1; return out; };`,
+    expect: silent,
+  },
+  {
+    name: "a write to a member of a local let",
+    source:
+      `export const make = (): { a: number } => { let out = { a: 0 }; out.a++; return out; };`,
+    expect: silent,
+  },
+  {
+    name: "a local name that shadows a module name",
+    source:
+      `const cache = { a: 0 };\nexport const make = (): void => { const cache = { a: 0 }; cache.a = 1; };`,
+    expect: silent,
+  },
+  {
+    name: "a loop binding that shadows a module name",
+    source:
+      `const item = { a: 0 };\nexport const reset = (items: { a: number }[]): void => { for (const item of items) item.a = 0; };`,
+    expect: silent,
+  },
+  {
+    name: "a catch binding that shadows a module name",
+    source:
+      `const error = { seen: false };\nexport const mark = (run: () => void): void => { try { run(); } catch (error) { error.seen = true; } };`,
+    expect: silent,
+  },
+  {
+    name: "a function parameter that has the name of the function",
+    source: `export function next(next: { a: number }): void { next.a = 1; }`,
+    expect: silent,
+  },
+  {
+    name: "a write to a property of a nested function",
+    source:
+      `export const make = (): void => { function inner(): void { inner.count = 1; } };`,
+    expect: silent,
+  },
+  {
+    name: "a write to a global has no module binding",
+    source: `export const title = (): void => { document.title = "x"; };`,
+    expect: silent,
+  },
+  {
+    name: "a write at module scope is one report",
+    source: `const cache = { a: 0 };\ncache.a = 1;`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "adapters keep module state on purpose",
+    source:
+      `const cache = { a: 0 };\nexport const put = (): void => { cache.a = 1; };`,
+    filename: ADAPTER,
+    expect: silent,
+  },
 ]);
 
 check("no-ambient-effects", [
@@ -261,7 +397,83 @@ check("no-ambient-effects", [
     filename: ADAPTER,
     expect: silent,
   },
+  // A host module of Node reaches the host as an ambient name does.
+  {
+    name: "a named import of a host module",
+    source: `import { env } from "node:process";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a default import of a host module",
+    source: `import fs from "node:fs";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a namespace import of a host module",
+    source: `import * as os from "node:os";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a subpath of a host module",
+    source: `import { readFile } from "node:fs/promises";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "one value beside a type from a host module",
+    source: `import { env, type ProcessEnv } from "node:process";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "two values from a host module are one report",
+    source: `import { env, exit } from "node:process";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a host module in a prelude file",
+    source:
+      `// @light-fp prelude\nimport { readFile } from "node:fs/promises";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a type import of a host module binds no value",
+    source: `import type { ProcessEnv } from "node:process";`,
+    expect: silent,
+  },
+  {
+    name: "only type specifiers from a host module bind no value",
+    source: `import { type ProcessEnv } from "node:process";`,
+    expect: silent,
+  },
+  {
+    name: "a Node module outside the host list",
+    source:
+      `import { join } from "node:path";\nimport { randomUUID } from "node:crypto";`,
+    expect: silent,
+  },
+  {
+    name: "a package named as a host module is not one",
+    source: `import process from "npm:process";`,
+    expect: silent,
+  },
+  {
+    name: "adapters import host modules",
+    source: `import { env } from "node:process";`,
+    filename: ADAPTER,
+    expect: silent,
+  },
 ]);
+
+Deno.test("no-ambient-effects: the report names the host module as written", () => {
+  assertEquals(
+    diagnose(`import { readFile } from "node:fs/promises";`, DOMAIN)
+      .filter((diagnostic) => diagnostic.id === "light-fp/no-ambient-effects")
+      .map(({ message, hint }) => ({ message, hint })),
+    [{
+      message: "`node:fs/promises` reaches the host without a parameter.",
+      hint: "Import it in an adapter, and pass the capability as a parameter.",
+    }],
+  );
+});
 
 check("no-throw", [
   // Promise rejection, cleanup, and a catch in the middle of a chain.
@@ -446,7 +658,7 @@ check("readonly-data", [
   },
   {
     name: "B3 an array nested in a generic",
-    source: `type A = { readonly m: Record<string, string[]> };`,
+    source: `type A = { readonly m: ReadonlyMap<string, string[]> };`,
     expect: fires("readonly-data"),
   },
   {

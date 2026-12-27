@@ -1,6 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { memberName, type SyntaxNode } from "../ast.ts";
+import { localValueExport, memberName, type SyntaxNode } from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 type ParameterOwner =
@@ -19,13 +19,21 @@ type TypeMember =
 
 const callHelpers: ReadonlySet<string> = new Set(["call", "apply", "bind"]);
 
-function isAmbient(node: Deno.lint.TSDeclareFunction): boolean {
+// The `?` of an optional member, after any whitespace and comments.
+const optionalMarker = /^((?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n\u2028\u2029]*)*)\?/;
+
+function isAmbient(
+  node: Deno.lint.TSDeclareFunction | Deno.lint.TSMethodSignature,
+): boolean {
   let ancestor: SyntaxNode = node.parent;
   while (
     ancestor.type !== "Program" && ancestor.type !== "Line" &&
     ancestor.type !== "Block"
   ) {
-    if (ancestor.type === "TSModuleDeclaration" && ancestor.declare) {
+    if (
+      (ancestor.type === "TSModuleDeclaration" ||
+        ancestor.type === "TSInterfaceDeclaration") && ancestor.declare
+    ) {
       return true;
     }
     ancestor = ancestor.parent;
@@ -40,6 +48,29 @@ function methodKey(node: Deno.lint.TSMethodSignature): string | undefined {
     return node.key.value;
   }
   return undefined;
+}
+
+/** The readonly function property that states what a method signature states. */
+function functionProperty(
+  member: Deno.lint.TSMethodSignature,
+  returnType: Deno.lint.TSTypeAnnotation,
+  text: string,
+): string {
+  const key = text.slice(...member.key.range);
+  const head = text.slice(member.key.range[1], returnType.range[0]);
+  const signature = member.optional ? head.replace(optionalMarker, "$1") : head;
+  // A line comment before the `:` needs the line break that follows it.
+  const gap = signature.trimEnd() === signature ? " " : "";
+  const result = text.slice(returnType.range[0] + 1, returnType.range[1]);
+  return `readonly ${key}${
+    member.optional ? "?" : ""
+  }: ${signature.trimStart()}${gap}=> ${result.trimStart()}`;
+}
+
+// An arrow that directly returns a complete arrow states its result through it.
+function statesResult(arrow: Deno.lint.ArrowFunctionExpression): boolean {
+  return arrow.returnType !== undefined ||
+    (arrow.body.type === "ArrowFunctionExpression" && statesResult(arrow.body));
 }
 
 function isAnnotated(param: Deno.lint.Parameter): boolean {
@@ -57,7 +88,9 @@ function isAnnotated(param: Deno.lint.Parameter): boolean {
  * `light-fp/function-forms`: domain code declares each function with a name and
  * a full signature. Each call states its arguments one by one. A function
  * expression, a generator, a default, optional, or rest parameter, and a
- * call-site spread each hide part of a function's contract from its reader.
+ * call-site spread each hide part of a function's contract from its reader. A
+ * method signature turns off the strict check of its parameters. An exported
+ * arrow states its return type.
  */
 export const functionForms: Deno.lint.Rule = {
   create(context) {
@@ -102,8 +135,28 @@ export const functionForms: Deno.lint.Rule = {
       });
     };
 
-    const reportOverloads = (members: readonly TypeMember[]): void => {
+    const reportMethod = (member: Deno.lint.TSMethodSignature): void => {
+      const returnType = member.returnType;
+      context.report({
+        node: member,
+        message:
+          "A method signature turns off the strict check of its parameters.",
+        hint:
+          "Write a property that holds a function, such as `readonly run: (x: T) => R`.",
+        ...(member.computed || returnType === undefined ? {} : {
+          fix: (fixer: Deno.lint.Fixer) =>
+            fixer.replaceTextRange(
+              [member.range[0], returnType.range[1]],
+              functionProperty(member, returnType, context.sourceCode.text),
+            ),
+        }),
+      });
+    };
+
+    // A repeated name is an overload, so it gets the overload report only.
+    const reportMembers = (members: readonly TypeMember[]): void => {
       const seen = new Set<string>();
+      const repeated = new Set<string>();
       let hasCallSignature = false;
       for (const member of members) {
         if (member.type === "TSCallSignatureDeclaration") {
@@ -112,9 +165,20 @@ export const functionForms: Deno.lint.Rule = {
         } else if (member.type === "TSMethodSignature") {
           const key = methodKey(member);
           if (key === undefined) continue;
-          if (seen.has(key)) reportOverload(member);
+          if (seen.has(key)) {
+            reportOverload(member);
+            repeated.add(key);
+          }
           seen.add(key);
         }
+      }
+      for (const member of members) {
+        if (member.type !== "TSMethodSignature" || member.kind !== "method") {
+          continue;
+        }
+        const key = methodKey(member);
+        if (key !== undefined && repeated.has(key)) continue;
+        if (!isAmbient(member)) reportMethod(member);
       }
     };
 
@@ -127,7 +191,42 @@ export const functionForms: Deno.lint.Rule = {
       });
     };
 
+    const reportExportedArrows = (program: Deno.lint.Program): void => {
+      const exported = new Set(
+        program.body.flatMap((statement) =>
+          statement.type === "ExportNamedDeclaration"
+            ? statement.specifiers.flatMap((specifier) =>
+              localValueExport(specifier)?.name ?? []
+            )
+            : []
+        ),
+      );
+      for (const statement of program.body) {
+        const direct = statement.type === "ExportNamedDeclaration";
+        const declaration = direct ? statement.declaration : statement;
+        if (
+          declaration?.type !== "VariableDeclaration" ||
+          declaration.kind !== "const"
+        ) continue;
+        for (const { id, init } of declaration.declarations) {
+          if (
+            id.type !== "Identifier" || id.typeAnnotation ||
+            (!direct && !exported.has(id.name)) ||
+            init?.type !== "ArrowFunctionExpression" || statesResult(init)
+          ) continue;
+          context.report({
+            node: id,
+            message: "An exported arrow lacks a return type.",
+            hint:
+              "Annotate the return type, so that the checks of the result can see it.",
+          });
+        }
+      }
+    };
+
     return {
+      Program: reportExportedArrows,
+
       FunctionDeclaration(node) {
         reportParams(node);
         if (node.generator) reportGenerator(node);
@@ -170,8 +269,8 @@ export const functionForms: Deno.lint.Rule = {
         reportParams(node);
         if (!node.declare && !isAmbient(node)) reportOverload(node);
       },
-      TSTypeLiteral: (node) => reportOverloads(node.members),
-      TSInterfaceBody: (node) => reportOverloads(node.body),
+      TSTypeLiteral: (node) => reportMembers(node.members),
+      TSInterfaceBody: (node) => reportMembers(node.body),
       TSFunctionType: reportParams,
       TSMethodSignature: reportParams,
       TSCallSignatureDeclaration: reportParams,

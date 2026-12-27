@@ -105,3 +105,35 @@ Deno.test("pre-commit: a staged plugin file also runs the plugin check", async (
 Deno.test("pre-commit: a staged ordinary file runs only the gate", async () => {
   assertEquals(await denoTasksFor("state.txt"), "task ci\n");
 });
+
+const gitWritingDeno = `#!/bin/sh
+set -e
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
+git init --quiet
+git config probe.leak true
+`;
+
+Deno.test("pre-commit: Git commands of the gate leave a linked worktree's repository unchanged", async () => {
+  const tmp = await Deno.makeTempDir();
+  try {
+    await setupRepository(tmp, gitWritingDeno);
+    await git(tmp, ["add", ".githooks"]);
+    await git(tmp, ["commit", "-m", "hooks"]);
+    const config = join(tmp, ".git", "config");
+    const before = await Deno.readTextFile(config);
+
+    assertEquals(await git(tmp, ["worktree", "add", "--detach", "linked"]), 0);
+    await Deno.writeTextFile(join(tmp, "linked", "state.txt"), "probe");
+    assertEquals(await git(tmp, ["-C", "linked", "add", "state.txt"]), 0);
+    assertEquals(
+      await git(tmp, ["-C", "linked", "commit", "-m", "probe"]),
+      0,
+    );
+
+    assertEquals(await Deno.readTextFile(config), before);
+  } finally {
+    await Deno.remove(tmp, { recursive: true });
+  }
+});

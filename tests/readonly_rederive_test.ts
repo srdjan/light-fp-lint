@@ -7,6 +7,8 @@ import { readonlyData as rederived } from "../src/rules/readonly_data.ts";
 // and tests/fix_test.ts pins that output.
 // tests/data_rules_test.ts covers the mutable tuple diagnostic and the new
 // checks on exported domain signatures.
+// The `additions` table lists each report that the current rule adds on purpose.
+// For those sources, the two rules agree on all other reports.
 import { readonlyData as original } from "../plans/readonly_original_reference.ts";
 
 const makePlugin = (rule: Deno.lint.Rule): Deno.lint.Plugin => ({
@@ -46,10 +48,6 @@ const corpus: Readonly<Record<string, readonly [string, string]>> = {
   ],
   "mutable array": ["type A = { readonly xs: string[] };", "domain"],
   "nested mutable array": ["type A = { readonly xs: string[][] };", "domain"],
-  "generic nested array": [
-    "type A = { readonly m: Record<string, string[]> };",
-    "domain",
-  ],
   "Map and Set": [
     "type A = { readonly m: Map<string, number>; readonly s: Set<number> };",
     "domain",
@@ -78,10 +76,6 @@ const corpus: Readonly<Record<string, readonly [string, string]>> = {
     `interface Port { load(input: { id: string }): { value: string }; }`,
     "domain",
   ],
-  "callable annotation outside policy (fn prop)": [
-    `interface Port { load: (input: { id: string }) => { value: string }; }`,
-    "domain",
-  ],
   "type alias function type": [
     `type Handler = (input: { id: string }) => { value: string };`,
     "domain",
@@ -96,10 +90,6 @@ const corpus: Readonly<Record<string, readonly [string, string]>> = {
   ],
   "factory interface": [
     `interface Factory { new (input: { id: string }): { value: string }; }`,
-    "domain",
-  ],
-  "nested callable inside data": [
-    `type A = { f: (x: { v: string[] }) => void; keep: { v: string[] } };`,
     "domain",
   ],
   "mixed policy at every data node": [
@@ -151,6 +141,42 @@ Deno.test("readonly-data rederive: identical diagnostics over the corpus", () =>
     const before = run(originalPlugin, source, filename);
     const after = run(rederivedPlugin, source, filename);
     assertEquals(after, before, name);
+  }
+});
+
+type Addition = readonly [message: string, reported: string];
+
+const additions: Readonly<
+  Record<string, readonly [string, readonly Addition[]]>
+> = {
+  "a Record around an array": [
+    "type A = { readonly m: Record<string, string[]> };",
+    [["Record is mutable; data types use Readonly<Record<K, V>>.", "Record"]],
+  ],
+  "a function property is data, and its signature is not": [
+    `interface Port { load: (input: { id: string }) => { value: string }; }`,
+    [["Data properties are readonly.", "load"]],
+  ],
+  "a function property next to data": [
+    `type A = { f: (x: { v: string[] }) => void; keep: { v: string[] } };`,
+    [["Data properties are readonly.", "f"]],
+  ],
+};
+
+Deno.test("readonly-data rederive: only the listed reports are new", () => {
+  const filename = "/repo/src/domain/x.ts";
+  for (const [name, [source, added]] of Object.entries(additions)) {
+    const expected = added.map(([message, reported]) => {
+      const start = source.indexOf(reported);
+      return `probe/readonly-data|${message}|${start}-${
+        start + reported.length
+      }|true`;
+    });
+    assertEquals(
+      run(makePlugin(rederived), source, filename),
+      [...run(makePlugin(original), source, filename), ...expected].toSorted(),
+      name,
+    );
   }
 });
 

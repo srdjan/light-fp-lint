@@ -1,6 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { localValueExport } from "../ast.ts";
+import { localValueExport, ownEntry } from "../ast.ts";
 import { layerOf } from "../layer.ts";
 
 const CALLABLE_TYPES = new Set([
@@ -20,6 +20,7 @@ type PropertyLike = Deno.lint.TSPropertySignature | Deno.lint.TSIndexSignature;
 const MUTABLE_COLLECTIONS: Readonly<Record<string, string>> = {
   Array: "readonly T[]",
   Map: "ReadonlyMap",
+  Record: "Readonly<Record<K, V>>",
   Set: "ReadonlySet",
 };
 
@@ -54,9 +55,13 @@ type Signature =
  * shape of this style.
  *
  * A node's policy is decided by its enclosing declarations: the nearest
- * data or callable declaration above it decides whether it is data. Explicit
- * annotations of exported domain signatures also open a data frame. Any
- * enclosing ambient declaration (module or `declare` interface) exempts it.
+ * data or callable declaration above it decides whether it is data. In domain
+ * files, explicit annotations of exported signatures and of module constants
+ * also open a data frame. Any enclosing ambient declaration (module or
+ * `declare` interface) exempts it.
+ *
+ * A property that holds a function is data, so it needs `readonly`. The function
+ * type is a callable position, so its parameters and result are not data.
  */
 export const readonlyData: Deno.lint.Rule = {
   create(context) {
@@ -76,7 +81,7 @@ export const readonlyData: Deno.lint.Rule = {
 
     const body = context.sourceCode.ast.body;
     const exportedNames = new Set<string>();
-    const signatureAnnotations = new Set<Deno.lint.TSTypeAnnotation>();
+    const dataAnnotations = new Set<Deno.lint.TSTypeAnnotation>();
 
     if (layer === "domain") {
       for (const statement of body) {
@@ -93,13 +98,13 @@ export const readonlyData: Deno.lint.Rule = {
     }
 
     const rememberSignature = (signature: Signature) => {
-      if (signature.returnType) signatureAnnotations.add(signature.returnType);
+      if (signature.returnType) dataAnnotations.add(signature.returnType);
       for (const parameter of signature.params) {
         const binding = parameter.type === "AssignmentPattern"
           ? parameter.left
           : parameter;
         if (binding.type !== "TSParameterProperty" && binding.typeAnnotation) {
-          signatureAnnotations.add(binding.typeAnnotation);
+          dataAnnotations.add(binding.typeAnnotation);
         }
       }
     };
@@ -175,13 +180,17 @@ export const readonlyData: Deno.lint.Rule = {
 
         if (declaration.type === "VariableDeclaration") {
           for (const binding of declaration.declarations) {
+            if (binding.id.type !== "Identifier") continue;
+            const annotation = binding.id.typeAnnotation;
+            // Every function of the module shares a module constant, so its
+            // annotation is data. A function type inside it is a callable
+            // position, so it stays outside the policy.
             if (
-              binding.id.type !== "Identifier" ||
-              (!directExport && !exportedNames.has(binding.id.name))
-            ) continue;
-            const annotation = binding.id.typeAnnotation?.typeAnnotation;
-            if (annotation?.type === "TSFunctionType") {
-              rememberSignature(annotation);
+              annotation && declaration.kind === "const" && !declaration.declare
+            ) dataAnnotations.add(annotation);
+            if (!directExport && !exportedNames.has(binding.id.name)) continue;
+            if (annotation?.typeAnnotation.type === "TSFunctionType") {
+              rememberSignature(annotation.typeAnnotation);
             }
             const init = binding.init;
             if (
@@ -219,31 +228,36 @@ export const readonlyData: Deno.lint.Rule = {
       frames.filter((frame) => frame.inData !== undefined).at(-1)?.inData ??
         false;
 
-    // `[T] extends [never]` compares types. A tuple on either side holds no data.
-    const inTypeTest = (node: Deno.lint.TSTupleType): boolean => {
+    // `[T] extends [never]` compares types. A tuple at any depth of either side
+    // holds no data. A `Record` holds no data only when it is a whole side.
+    const inTypeTest = (
+      node: Deno.lint.TSTupleType | Deno.lint.TSTypeReference,
+    ): boolean => {
       const path = [...context.sourceCode.getAncestors(node), node];
-      return path.some((ancestor, index) =>
-        ancestor.type === "TSConditionalType" &&
-        (ancestor.checkType === path[index + 1] ||
-          ancestor.extendsType === path[index + 1])
-      );
+      return path.some((ancestor, index) => {
+        const side = path[index + 1];
+        return ancestor.type === "TSConditionalType" &&
+          (ancestor.checkType === side || ancestor.extendsType === side) &&
+          (node.type === "TSTupleType" || side === node);
+      });
     };
 
-    const isCallableProperty = (node: Deno.lint.TSPropertySignature): boolean =>
-      node.typeAnnotation?.typeAnnotation.type === "TSFunctionType";
+    // The only type argument of a reference to `name`, such as `Readonly<...>`.
+    const onlyArgumentOf = (node: Deno.lint.Node | undefined, name: string) => {
+      const [only, ...rest] = node?.type === "TSTypeReference" &&
+          node.typeName.type === "Identifier" &&
+          node.typeName.name === name
+        ? node.typeArguments?.params ?? []
+        : [];
+      return rest.length === 0 ? only : undefined;
+    };
 
     // The literal inside `Readonly<{ ... }>`, when that is the only argument.
     const readonlyLiteralOf = (
       node: Deno.lint.Node | undefined,
     ): Deno.lint.TSTypeLiteral | undefined => {
-      const [only, ...rest] = node?.type === "TSTypeReference" &&
-          node.typeName.type === "Identifier" &&
-          node.typeName.name === "Readonly"
-        ? node.typeArguments?.params ?? []
-        : [];
-      return only?.type === "TSTypeLiteral" && rest.length === 0
-        ? only
-        : undefined;
+      const argument = onlyArgumentOf(node, "Readonly");
+      return argument?.type === "TSTypeLiteral" ? argument : undefined;
     };
 
     // `Readonly<{ ... }>` makes every member of its literal readonly, so those
@@ -286,6 +300,19 @@ export const readonlyData: Deno.lint.Rule = {
       node.type === "TSArrayType"
         ? `readonly ${elementText(node.elementType)}[]`
         : context.sourceCode.getText(node);
+
+    // The operator `readonly` binds looser than a postfix `[]`, `["key"]`, or `?`,
+    // so a readonly type before one of them needs parentheses.
+    const isPostfixOperand = (
+      node:
+        | Deno.lint.TSArrayType
+        | Deno.lint.TSTupleType
+        | Deno.lint.TSTypeReference,
+    ): boolean =>
+      node.parent.type === "TSArrayType" ||
+      node.parent.type === "TSOptionalType" ||
+      node.parent.type === "TSIndexedAccessType" &&
+        node.parent.objectType === node;
 
     const elementText = (element: Deno.lint.Node): string =>
       element.type === "TSArrayType" || LOOSE_TYPES.has(element.type)
@@ -338,6 +365,33 @@ export const readonlyData: Deno.lint.Rule = {
       return true;
     };
 
+    // A type that the file declares under a built-in name replaces the built-in.
+    const declaresType = (name: string): boolean => {
+      const counts = countsBy.get(name);
+      return counts !== undefined &&
+        counts.typeAlias + counts.interface + counts.class + counts.enum > 0;
+    };
+
+    // `Partial` and `Required` keep the members readonly, so a `Readonly` around
+    // them also covers the record.
+    const isCoveredByReadonly = (node: Deno.lint.Node): boolean => {
+      const owner = context.sourceCode.getAncestors(node).at(-2);
+      if (!owner) return false;
+      return onlyArgumentOf(owner, "Readonly") === node ||
+        (onlyArgumentOf(owner, "Partial") === node ||
+            onlyArgumentOf(owner, "Required") === node) &&
+          isCoveredByReadonly(owner);
+    };
+
+    const isExemptRecord = (node: Deno.lint.TSTypeReference): boolean =>
+      declaresType("Record") || inTypeTest(node) || isCoveredByReadonly(node);
+
+    // In a data position, this reference gets the `Readonly<...>` fix.
+    const isWrappableRecord = (node: Deno.lint.Node): boolean =>
+      node.type === "TSTypeReference" && node.typeName.type === "Identifier" &&
+      node.typeName.name === "Record" && !importedNames.has("Record") &&
+      !isExemptRecord(node);
+
     const visitors: Deno.lint.LintVisitor = {
       TSTypeAliasDeclaration() {
         frames.push({ inData: true, inAmbient: false });
@@ -358,17 +412,17 @@ export const readonlyData: Deno.lint.Rule = {
         frames.pop();
       },
       TSTypeAnnotation(node) {
-        if (signatureAnnotations.has(node)) {
+        if (dataAnnotations.has(node)) {
           frames.push({ inData: true, inAmbient: false });
         }
       },
       "TSTypeAnnotation:exit"(node) {
-        if (signatureAnnotations.has(node)) frames.pop();
+        if (dataAnnotations.has(node)) frames.pop();
       },
 
       TSPropertySignature(node) {
-        if (inAmbient() || isCallableProperty(node)) return;
-        if (!inData() || node.readonly || isReadonlyWrapped(node)) return;
+        if (inAmbient() || !inData()) return;
+        if (node.readonly || isReadonlyWrapped(node)) return;
         context.report({
           node: node.key,
           message: "Data properties are readonly.",
@@ -401,9 +455,14 @@ export const readonlyData: Deno.lint.Rule = {
           node,
           message: "Arrays in data types are readonly.",
           hint: "Write `readonly T[]`, and build new arrays with a spread.",
-          ...(parent.type !== "TSArrayType" && {
+          // A `Record` element has its own insertion at the start of the array, so
+          // the array fix waits for the next pass.
+          ...(parent.type !== "TSArrayType" &&
+            !isWrappableRecord(node.elementType) && {
             fix: (fixer) =>
-              node.elementType.type === "TSArrayType"
+              isPostfixOperand(node)
+                ? fixer.replaceText(node, `(${readonlyArrayText(node)})`)
+                : node.elementType.type === "TSArrayType"
                 ? fixer.replaceText(node, readonlyArrayText(node))
                 : fixer.insertTextBefore(node, "readonly "),
           }),
@@ -423,7 +482,7 @@ export const readonlyData: Deno.lint.Rule = {
           message: "Tuples in data types are readonly.",
           hint: "Write `readonly [T, U]`.",
           fix: (fixer) =>
-            parent.type === "TSArrayType"
+            isPostfixOperand(node)
               ? fixer.replaceText(
                 node,
                 `(readonly ${context.sourceCode.getText(node)})`,
@@ -444,21 +503,38 @@ export const readonlyData: Deno.lint.Rule = {
           });
         }
         if (node.typeName.type !== "Identifier") return;
-        const replacement = MUTABLE_COLLECTIONS[node.typeName.name];
-        if (!replacement || importedNames.has(node.typeName.name)) return;
+        const name = node.typeName.name;
+        const replacement = ownEntry(MUTABLE_COLLECTIONS, name);
+        if (!replacement || importedNames.has(name)) return;
         if (inAmbient() || !inData()) return;
-        if (isLocalObjectAlias(node.typeName.name, node)) return;
+        const message = `${name} is mutable; data types use ${replacement}.`;
+        if (name === "Record") {
+          if (isExemptRecord(node)) return;
+          context.report({
+            node: node.typeName,
+            message,
+            hint:
+              "Rebuild the record with a spread instead of assigning to it.",
+            // Two insertions leave the arguments free for their own fixes.
+            fix: (fixer) => [
+              fixer.insertTextBefore(node, "Readonly<"),
+              fixer.insertTextAfter(node, ">"),
+            ],
+          });
+          return;
+        }
+        if (isLocalObjectAlias(name, node)) return;
         const element = node.typeArguments?.params[0];
-        const fixed = node.typeName.name !== "Array"
+        const arrayText = element && `readonly ${elementText(element)}[]`;
+        const fixed = name !== "Array"
           ? { target: node.typeName, text: replacement }
-          : element && {
+          : arrayText && {
             target: node,
-            text: `readonly ${elementText(element)}[]`,
+            text: isPostfixOperand(node) ? `(${arrayText})` : arrayText,
           };
         context.report({
           node: node.typeName,
-          message:
-            `${node.typeName.name} is mutable; data types use ${replacement}.`,
+          message,
           hint: `Build a new ${replacement} instead of mutating one in place.`,
           ...(fixed && {
             fix: (fixer) => fixer.replaceText(fixed.target, fixed.text),

@@ -31,13 +31,15 @@ the rules enforce this syntactic contract:
 
 - module scope contains no mutable declaration, control flow, top-level await,
   bare expression statement, tagged template, or call, except a call that builds
-  a constant with a synchronous function of the same file.
+  a constant with a synchronous function of the same file. A function cannot
+  write `binding.member = value` on a module binding, or update or `delete` that
+  member.
 - imports do not name a recognised adapter segment, and direct uses of the
   plugin's ambient-effect vocabulary are reported.
 - explicit `throw`, `try`, `Promise.reject`, `.finally`, a continued `.catch`,
   and discarded values are reported.
-- data declarations and explicit exported function signatures use readonly data
-  syntax.
+- data declarations, explicit exported function signatures, and annotated module
+  constants use readonly data syntax.
 - `as` expressions are limited to `as const` and the same-file brand exception.
   Angle-bracket casts, non-null assertions, and `any` report.
 - The [restriction rules](#restriction-rules) limit syntax and global names.
@@ -138,9 +140,11 @@ validation, HTTP orchestration, persistence, and effect composition. Run
 
 Use the compiler options in `examples/deno.json` in a trial project. These
 options catch unchecked index reads, explicit `undefined` on a property that
-excludes it, and omitted return paths. Run the type check over the same positive
-example files as lint. A `never` assignment after an exhaustive `switch` also
-makes the compiler reject a newly unhandled variant.
+excludes it, and omitted return paths. They also refuse `enum`, `namespace`, and
+parameter properties in every layer, a type import without `type`, and a dotted
+read of an index signature. Run the type check over the same positive example
+files as lint. A `never` assignment after an exhaustive `switch` also makes the
+compiler reject a newly unhandled variant.
 
 ```jsonc
 {
@@ -148,7 +152,10 @@ makes the compiler reject a newly unhandled variant.
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
-    "noImplicitReturns": true
+    "noImplicitReturns": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noPropertyAccessFromIndexSignature": true
   }
 }
 ```
@@ -267,6 +274,18 @@ export function emptyCache(): Cache {
 } // fine
 ```
 
+The rule also reports a write to module state. It reports an assignment, an
+update, or a `delete` in a function on a member of a module declaration or of an
+import. A parameter, a local binding, and a name that shadows the module name
+stay allowed.
+
+```ts
+const hits = { count: 0 };
+export function record(): void {
+  hits.count += 1; // reported
+}
+```
+
 ### `light-fp/no-ambient-effects`
 
 Reports a closed set of unshadowed ambient names. Object member access and
@@ -295,9 +314,21 @@ The rule does not report `new Date(ms)`, `Math.max`, `JSON.parse`,
 `structuredClone`, or `new Map`. In domain files, `operator-forms` reports each
 `new`, and `ambient-names` reports `JSON.parse` and `structuredClone`.
 
+The rule also reports an import that binds a value from a host module of Node. A
+host module is `node:` and one of these names: `child_process`, `cluster`,
+`dgram`, `dns`, `fs`, `http`, `http2`, `https`, `inspector`, `net`, `os`,
+`process`, `readline`, `sqlite`, `timers`, `tls`, `vm`, and `worker_threads`. A
+subpath such as `node:fs/promises` also counts. `import type` and a declaration
+with only `type` specifiers stay allowed.
+
+The rule does not report other `node:` modules, including `node:crypto`. This is
+a limit: some of their functions are not pure, such as `randomUUID`.
+
 ```ts
 const ambientStamp = Date.now(); // reported
 const injectedStamp = ports.clock.now(); // fine
+import { env } from "node:process"; // reported
+import type { ProcessEnv } from "node:process"; // fine
 ```
 
 ### `light-fp/no-throw`
@@ -385,14 +416,21 @@ borrowed input, so the rule does not call it pure or locally owned.
 
 ### `light-fp/readonly-data`
 
-Reports mutable properties, index signatures, arrays, tuples, `Map`, and `Set`
-in data positions. It checks type aliases and non-ambient interfaces at any
-nesting depth, including generic arguments and members of a discriminated union.
-In domain files, it also checks explicit parameter and return data annotations
-on exported functions and function-valued bindings. When a module imports a type
-named `Map`, `Set`, or `Array` with `import`, that name is not the built-in, and
-the rule does not report it. A tuple in the test of a conditional type, such as
-`[T] extends [never]`, holds no data and is not reported.
+Reports mutable properties, index signatures, arrays, tuples, `Map`, `Set`, and
+`Record` in data positions. It checks type aliases and non-ambient interfaces at
+any nesting depth, including generic arguments and members of a discriminated
+union. In domain files, it also checks explicit parameter and return data
+annotations on exported functions and function-valued bindings. In domain files,
+it also checks the annotation of each module-level `const`, exported or not. The
+rule checks a constant with a function type only when the module exports it.
+
+A `Record<K, V>` needs the form `Readonly<Record<K, V>>`. `Partial` and
+`Required` can stand between the two. A type named `Map`, `Set`, `Array`, or
+`Record` that a module imports with `import` is not the built-in. The rule does
+not report it. The rule also accepts a `Record` type that the same file declares
+at its top level. The rule does not report a tuple in the test of a conditional
+type, such as `[T] extends [never]`, because it holds no data. The same applies
+to a `Record` that is directly the check type or the `extends` type.
 
 Autofixable.
 
@@ -411,10 +449,11 @@ lacks it. The rule skips this report when a method, call, construct, or accessor
 member is present, and for `Readonly<Ref>`, `Readonly<A | B>`, and
 `Readonly<Record<...>>`. Nested wrappers can need two `--fix` passes.
 
-Private function signatures and local accumulators can use mutable annotations.
-Method, function-property, call, and constructor signatures nested inside a data
-declaration stay exempt. Ordinary data surrounding a callable member remains
-subject to the rule.
+Private function signatures and the local variables of a function can use
+mutable annotations. A property that holds a function also needs `readonly`. The
+parameters and the result inside the function type stay outside the policy.
+Method, call, and constructor signatures nested inside a data declaration stay
+exempt. Ordinary data surrounding a callable member remains subject to the rule.
 
 ### `light-fp/no-oo`
 
@@ -492,7 +531,8 @@ important exception described below.
 
 These rules carry over the restrictions of the zts-model-1 TypeScript profile
 that apply to standard TypeScript. They apply to domain files only. Each table
-row names the ZTS diagnostic code that the restriction comes from.
+row names the ZTS diagnostic code that the restriction comes from. A `-` marks a
+restriction that does not come from ZTS.
 
 ### `light-fp/module-forms`
 
@@ -584,9 +624,21 @@ arrows.
 | A function declaration without a type on each parameter and on its return      | `function f(a: number): number { ... }`                                               | ZTS601   |
 | A function overload, or a repeated call or method signature in one type body   | One function whose parameter type is a union, or one function name for each signature | ZTS001   |
 | `g.call(...)`, `g.apply(...)`, `g.bind(...)`                                   | Call `g` directly, use an arrow for partial application, or use `Object.hasOwn`       | ZTS201   |
+| A method signature in a type, `{ run(x: T): R }`                               | `{ readonly run: (x: T) => R }`                                                       | -        |
+| An exported arrow without a return type, `export const f = (x: T) => x`        | `export const f = (x: T): R => x`, or a type on the binding                           | -        |
 
 A function expression bound to a `const` belongs to `declaration-forms`. An
 object method belongs to `record-forms`, and a class method belongs to `no-oo`.
+
+TypeScript does not do the strict check on the parameters of a method signature.
+The fix writes a readonly function property. A signature with a computed key or
+without a return type has no fix. If two merged interfaces repeat a name, the
+fixed text does not compile, and `deno check` reports TS2717. The rule skips
+ambient declarations and reports a repeated name as an overload only.
+
+The exported-arrow row covers a module `const`, also one that `export { name }`
+exports. An arrow that directly returns a typed arrow needs no return type of
+its own. This report has no fix.
 
 ### `light-fp/statement-forms`
 
@@ -934,6 +986,13 @@ These limits are measured against the current implementation:
 - **A local table builder can reach an imported effect or return a mutable
   value.** `pure-module` checks where the called function is declared, and not
   what it calls. A module-level `WeakMap` from a local function is not reported.
+- **`pure-module` does not see each write to module state.** It does not follow
+  an alias, such as `const entries = cache.entries`. It does not see a mutating
+  method call such as `cache.set(k, v)`. As a statement, `no-discarded-values`
+  reports that call. It also does not see a member in a destructuring pattern or
+  a loop head, such as `[cache.a] = values`. In a prelude file, a parameter
+  after an array hole can cause a false report when a module binding has its
+  name.
 - **`no-hidden-rejection` reads the declared return type and the start of the
   call.** It does not see a return type that comes from a port, an alias of
   `Promise<Result<...>>`, a host object in a parameter such as `kv.get(key)`, or
@@ -953,8 +1012,9 @@ These limits are measured against the current implementation:
   required `super()` calls are also allowed. Other calls, awaits, construction,
   literals, binary expressions, sequences, and `void expr` are reported.
 - **Readonly checks use explicit syntax.** The rule covers the data positions
-  documented above. Library aliases and inferred exported types can hide
-  mutability. `Array`, `Map`, and `Set` are the named collections it checks.
+  documented above. Library aliases and inferred types can hide mutability.
+  `Array`, `Map`, `Record`, and `Set` are the named types it checks. The rule
+  does not report an interface that extends `Record`.
 - **Layer paths are rooted at the current working directory.** Run lint from the
   repository root. A filename outside `Deno.cwd()` keeps its whole-path
   fallback, and the same fallback applies when cwd access is denied. An
@@ -989,6 +1049,7 @@ These limits are measured against the current implementation:
   `jsr:`, HTTP, and data specifiers are exempt even when their package path
   contains an adapter-named segment. A pure external library in the domain is
   legitimate; `layer-boundary` governs local relative and absolute paths.
+  `no-ambient-effects` still reports a value import from a host module of Node.
 
 ## Development
 

@@ -1,7 +1,7 @@
 # fp-sound-lint compared with light-fp-lint - Report
 
-Status: proposed on 2026-12-27. This document changes no rule and authorizes no
-code edit. The user approves each item by its label.
+Status: approved on 2026-12-27, with option A for D1 and D2. The plan is
+`2026-12-27-fp-sound-lint-additions-plan.md`.
 
 ## Result
 
@@ -310,10 +310,36 @@ change, and one commit. The order is B1, A3, A4, A1, A6, A5, A2, and A7. The
 first three give at most one report each. A2 comes late because it has no
 autofix.
 
-`metadoor` and `effektive-lang` load this plugin from a local path with no
-version pin. Each rule commit changes their lint result at once. The expected
-totals are 89 new reports in `metadoor` and 168 in `effektive-lang`. An autofix
-covers 67 and 167 of them.
+`metadoor`, `effektive-lang`, and nine other local projects load this plugin
+from a local path with no version pin. Each rule commit on `main` changes their
+lint result at once. The section "Measured result" gives the totals. The first
+version of this report named only two projects, which was wrong.
+
+## Measured result
+
+On 2026-12-27, I ran `deno lint` with the finished rules on copies of the 11
+projects. They give 302 new reports, and no old report disappeared.
+
+| Report                                | `metadoor` | `effektive-lang` | Nine others |
+| ------------------------------------- | ---------: | ---------------: | ----------: |
+| A1, a method signature                |         29 |              160 |           0 |
+| A2, an exported arrow without a type  |         22 |                0 |          38 |
+| A5, a bare `Record`                   |         38 |                7 |           2 |
+| A5, another type on a module constant |          4 |                0 |           2 |
+| B1, A3, A4, and A6                    |          0 |                0 |           0 |
+
+The scratch counts in this report are higher, because they include files that
+these projects do not lint. The A3 report was in such a file. The A6 count
+includes properties inside `Readonly<{ ... }>` and inside private or callable
+signatures, which the rule accepts. The rest are in a project that pins another
+version.
+
+Three of the nine others had no report before, and they have none now. The other
+six already had between 192 and 1692 reports.
+
+`deno lint --fix` on the copy of `metadoor` left only the 22 reports of A2. The
+type check then gave 21 errors, all in code that changes a record after its
+creation. That code needs a manual change.
 
 ## Decisions
 

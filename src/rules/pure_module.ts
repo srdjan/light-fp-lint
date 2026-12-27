@@ -1,5 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
+import { bindingOf, patternNames, rootOf, type SyntaxNode } from "../ast.ts";
 import { layerOf } from "../layer.ts";
 
 const FUNCTION_SCOPES = new Set([
@@ -50,6 +51,18 @@ const builderNames = (
 };
 
 /**
+ * True when the module declares or imports the binding of `name` at `node`.
+ * `bindingOf` finds the name of a function declaration in the function itself,
+ * but the enclosing scope declares that name.
+ */
+const isModuleBinding = (node: SyntaxNode, name: string): boolean => {
+  const scope = bindingOf(node, name)?.scope;
+  if (scope?.type !== "FunctionDeclaration") return scope?.type === "Program";
+  return !scope.params.some((param) => patternNames(param).includes(name)) &&
+    isModuleBinding(scope, name);
+};
+
+/**
  * `light-fp/pure-module`: importing a domain module runs nothing. Reports
  * module-level `let` and `var`, top-level `await` and control flow, and calls,
  * construction, or tagged templates that execute at module scope, including
@@ -58,6 +71,11 @@ const builderNames = (
  * One call is allowed: an initializer can call a synchronous function that the
  * same file declares. The other rules check the body of that function here, so
  * the call computes a constant, such as a lookup table.
+ *
+ * A function keeps no state in the module. The rule reports an assignment, an
+ * update, or a `delete` in a function on a member of a module declaration or of
+ * an import. It does not follow an alias. It does not see a mutating method
+ * call, or a member in a destructuring pattern or a loop head.
  */
 export const pureModule: Deno.lint.Rule = {
   create(context) {
@@ -137,7 +155,37 @@ export const pureModule: Deno.lint.Rule = {
       });
     };
 
+    const reportStateWrite = (
+      node: Deno.lint.Node,
+      target: Deno.lint.Node,
+    ) => {
+      if (target.type !== "MemberExpression") return;
+      const root = rootOf(target);
+      if (
+        root.type !== "Identifier" ||
+        atModuleScope(context.sourceCode.getAncestors(node)) ||
+        !isModuleBinding(root, root.name)
+      ) return;
+      context.report({
+        node,
+        message: "A write to a module binding keeps state between calls.",
+        hint: "Return the new value, or take the state as a parameter.",
+      });
+    };
+
     return {
+      AssignmentExpression(node) {
+        reportStateWrite(node, node.left);
+      },
+
+      UpdateExpression(node) {
+        reportStateWrite(node, node.argument);
+      },
+
+      UnaryExpression(node) {
+        if (node.operator === "delete") reportStateWrite(node, node.argument);
+      },
+
       VariableDeclaration(node) {
         if (node.kind === "const") return;
         report(
