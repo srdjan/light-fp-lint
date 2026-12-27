@@ -1,5 +1,6 @@
 # Demo artifacts and recordings stay local.
 /demos/
+/handoffs/
 .playwright-mcp
 # bise runtime files live at the repository root only.
 /hubs/
