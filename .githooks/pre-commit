@@ -19,6 +19,9 @@ fi
 snapshot=$(mktemp -d)
 trap 'rm -rf "$snapshot"' EXIT
 git checkout-index --all --prefix="$snapshot/"
+# Git exports GIT_DIR and similar variables to this hook. In a linked worktree,
+# the Git commands of the tests would then change this repository.
+unset $(git rev-parse --local-env-vars)
 cd "$snapshot"
 deno task ci
 if [ "$plugin_status" -eq 1 ]; then
