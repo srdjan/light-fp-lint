@@ -138,9 +138,11 @@ validation, HTTP orchestration, persistence, and effect composition. Run
 
 Use the compiler options in `examples/deno.json` in a trial project. These
 options catch unchecked index reads, explicit `undefined` on a property that
-excludes it, and omitted return paths. Run the type check over the same positive
-example files as lint. A `never` assignment after an exhaustive `switch` also
-makes the compiler reject a newly unhandled variant.
+excludes it, and omitted return paths. They also refuse `enum`, `namespace`, and
+parameter properties in every layer, a type import without `type`, and a dotted
+read of an index signature. Run the type check over the same positive example
+files as lint. A `never` assignment after an exhaustive `switch` also makes the
+compiler reject a newly unhandled variant.
 
 ```jsonc
 {
@@ -148,7 +150,10 @@ makes the compiler reject a newly unhandled variant.
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
-    "noImplicitReturns": true
+    "noImplicitReturns": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noPropertyAccessFromIndexSignature": true
   }
 }
 ```
