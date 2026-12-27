@@ -300,9 +300,21 @@ The rule does not report `new Date(ms)`, `Math.max`, `JSON.parse`,
 `structuredClone`, or `new Map`. In domain files, `operator-forms` reports each
 `new`, and `ambient-names` reports `JSON.parse` and `structuredClone`.
 
+The rule also reports an import that binds a value from a host module of Node. A
+host module is `node:` and one of these names: `child_process`, `cluster`,
+`dgram`, `dns`, `fs`, `http`, `http2`, `https`, `inspector`, `net`, `os`,
+`process`, `readline`, `sqlite`, `timers`, `tls`, `vm`, and `worker_threads`. A
+subpath such as `node:fs/promises` also counts. `import type` and a declaration
+with only `type` specifiers stay allowed.
+
+The rule does not report other `node:` modules, including `node:crypto`. This is
+a limit: some of their functions are not pure, such as `randomUUID`.
+
 ```ts
 const ambientStamp = Date.now(); // reported
 const injectedStamp = ports.clock.now(); // fine
+import { env } from "node:process"; // reported
+import type { ProcessEnv } from "node:process"; // fine
 ```
 
 ### `light-fp/no-throw`
@@ -994,6 +1006,7 @@ These limits are measured against the current implementation:
   `jsr:`, HTTP, and data specifiers are exempt even when their package path
   contains an adapter-named segment. A pure external library in the domain is
   legitimate; `layer-boundary` governs local relative and absolute paths.
+  `no-ambient-effects` still reports a value import from a host module of Node.
 
 ## Development
 

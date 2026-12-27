@@ -261,7 +261,83 @@ check("no-ambient-effects", [
     filename: ADAPTER,
     expect: silent,
   },
+  // A host module of Node reaches the host as an ambient name does.
+  {
+    name: "a named import of a host module",
+    source: `import { env } from "node:process";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a default import of a host module",
+    source: `import fs from "node:fs";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a namespace import of a host module",
+    source: `import * as os from "node:os";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a subpath of a host module",
+    source: `import { readFile } from "node:fs/promises";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "one value beside a type from a host module",
+    source: `import { env, type ProcessEnv } from "node:process";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "two values from a host module are one report",
+    source: `import { env, exit } from "node:process";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a host module in a prelude file",
+    source:
+      `// @light-fp prelude\nimport { readFile } from "node:fs/promises";`,
+    expect: fires("no-ambient-effects"),
+  },
+  {
+    name: "a type import of a host module binds no value",
+    source: `import type { ProcessEnv } from "node:process";`,
+    expect: silent,
+  },
+  {
+    name: "only type specifiers from a host module bind no value",
+    source: `import { type ProcessEnv } from "node:process";`,
+    expect: silent,
+  },
+  {
+    name: "a Node module outside the host list",
+    source:
+      `import { join } from "node:path";\nimport { randomUUID } from "node:crypto";`,
+    expect: silent,
+  },
+  {
+    name: "a package named as a host module is not one",
+    source: `import process from "npm:process";`,
+    expect: silent,
+  },
+  {
+    name: "adapters import host modules",
+    source: `import { env } from "node:process";`,
+    filename: ADAPTER,
+    expect: silent,
+  },
 ]);
+
+Deno.test("no-ambient-effects: the report names the host module as written", () => {
+  assertEquals(
+    diagnose(`import { readFile } from "node:fs/promises";`, DOMAIN)
+      .filter((diagnostic) => diagnostic.id === "light-fp/no-ambient-effects")
+      .map(({ message, hint }) => ({ message, hint })),
+    [{
+      message: "`node:fs/promises` reaches the host without a parameter.",
+      hint: "Import it in an adapter, and pass the capability as a parameter.",
+    }],
+  );
+});
 
 check("no-throw", [
   // Promise rejection, cleanup, and a catch in the middle of a chain.

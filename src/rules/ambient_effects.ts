@@ -60,6 +60,43 @@ const AMBIENT_CONSTRUCTORS: Readonly<Record<string, string>> = {
   BroadcastChannel: "a Channel capability",
 };
 
+/** Modules of Node that reach the host. A subpath belongs to its module. */
+const HOST_MODULES: ReadonlySet<string> = new Set([
+  "child_process",
+  "cluster",
+  "dgram",
+  "dns",
+  "fs",
+  "http",
+  "http2",
+  "https",
+  "inspector",
+  "net",
+  "os",
+  "process",
+  "readline",
+  "sqlite",
+  "timers",
+  "tls",
+  "vm",
+  "worker_threads",
+]);
+
+const NODE_SCHEME = "node:";
+
+const isHostModule = (source: string): boolean => {
+  if (!source.startsWith(NODE_SCHEME)) return false;
+  const [name = ""] = source.slice(NODE_SCHEME.length).split("/");
+  return HOST_MODULES.has(name);
+};
+
+/** A `type` import, or a declaration with no specifier, binds no value. */
+const bindsValue = (node: Deno.lint.ImportDeclaration): boolean =>
+  node.importKind !== "type" &&
+  node.specifiers.some((specifier) =>
+    specifier.type !== "ImportSpecifier" || specifier.importKind !== "type"
+  );
+
 const firstCapability = (
   capabilities: Readonly<Record<string, string>> | undefined,
 ): string | undefined => capabilities && Object.values(capabilities)[0];
@@ -76,7 +113,8 @@ const capabilityOf = (name: string): string | undefined =>
  * `process`, and `console`, free functions such as `fetch` and the timers,
  * members such as `Date.now` and `Math.random`, and constructors such as
  * `new Date()` and `new WebSocket` - and names the capability to inject
- * instead.
+ * instead. It also reports an import that binds a value from a host module of
+ * Node, such as `node:fs`.
  */
 export const noAmbientEffects: Deno.lint.Rule = {
   create(context) {
@@ -112,6 +150,17 @@ export const noAmbientEffects: Deno.lint.Rule = {
     };
 
     return {
+      ImportDeclaration(node) {
+        const source = node.source.value;
+        if (!isHostModule(source) || !bindsValue(node)) return;
+        context.report({
+          node: node.source,
+          message: `\`${source}\` reaches the host without a parameter.`,
+          hint:
+            "Import it in an adapter, and pass the capability as a parameter.",
+        });
+      },
+
       MetaProperty(node) {
         if (node.meta.name !== "import") return;
         context.report({
