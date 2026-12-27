@@ -154,6 +154,42 @@ assertFix(
 );
 
 assertFix(
+  "a Record gains a Readonly wrapper",
+  `type A = { readonly m: Record<string, number> };`,
+  `type A = { readonly m: Readonly<Record<string, number>> };`,
+);
+
+assertFix(
+  "a Record of arrays is fixed at both levels",
+  `type A = { readonly m: Record<string, string[]> };`,
+  `type A = { readonly m: Readonly<Record<string, readonly string[]>> };`,
+);
+
+assertFix(
+  "a Record of Records is wrapped at both levels",
+  `type A = Record<string, Record<string, number>>;`,
+  `type A = Readonly<Record<string, Readonly<Record<string, number>>>>;`,
+);
+
+assertFix(
+  "an array of Records converges",
+  `type A = { readonly xs: Record<string, number>[] };`,
+  `type A = { readonly xs: readonly Readonly<Record<string, number>>[] };`,
+);
+
+assertFix(
+  "an Array of Records converges",
+  `type A = { readonly xs: Array<Record<string, number>> };`,
+  `type A = { readonly xs: readonly Readonly<Record<string, number>>[] };`,
+);
+
+assertFix(
+  "a module constant is fixed like a data type",
+  `export const t: Record<string, string[]> = {};`,
+  `export const t: Readonly<Record<string, readonly string[]>> = {};`,
+);
+
+assertFix(
   "an index signature gains readonly",
   `type A = { [k: string]: string };`,
   `type A = { readonly [k: string]: string };`,
@@ -341,6 +377,9 @@ Deno.test("fix: every emitted fix typechecks", async () => {
     `declare interface Ambient { value: string }`,
     `export {}; declare global { interface Ambient { value: string } }`,
     `declare const S: unique symbol; type A = { [S]: string };`,
+    `type A = { m: Record<string, Record<string, string[]>> };`,
+    `type A = { xs: Record<string, number>[] };`,
+    `export const t: Record<string, number[]> = {};`,
   ];
   for (const source of sources) {
     const fixed = applyFixes(source);

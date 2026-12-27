@@ -48,10 +48,6 @@ const corpus: Readonly<Record<string, readonly [string, string]>> = {
   ],
   "mutable array": ["type A = { readonly xs: string[] };", "domain"],
   "nested mutable array": ["type A = { readonly xs: string[][] };", "domain"],
-  "generic nested array": [
-    "type A = { readonly m: Record<string, string[]> };",
-    "domain",
-  ],
   "Map and Set": [
     "type A = { readonly m: Map<string, number>; readonly s: Set<number> };",
     "domain",
@@ -153,6 +149,10 @@ type Addition = readonly [message: string, reported: string];
 const additions: Readonly<
   Record<string, readonly [string, readonly Addition[]]>
 > = {
+  "a Record around an array": [
+    "type A = { readonly m: Record<string, string[]> };",
+    [["Record is mutable; data types use Readonly<Record<K, V>>.", "Record"]],
+  ],
   "a function property is data, and its signature is not": [
     `interface Port { load: (input: { id: string }) => { value: string }; }`,
     [["Data properties are readonly.", "load"]],

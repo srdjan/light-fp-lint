@@ -38,8 +38,8 @@ the rules enforce this syntactic contract:
   plugin's ambient-effect vocabulary are reported.
 - explicit `throw`, `try`, `Promise.reject`, `.finally`, a continued `.catch`,
   and discarded values are reported.
-- data declarations and explicit exported function signatures use readonly data
-  syntax.
+- data declarations, explicit exported function signatures, and annotated module
+  constants use readonly data syntax.
 - `as` expressions are limited to `as const` and the same-file brand exception.
   Angle-bracket casts, non-null assertions, and `any` report.
 - The [restriction rules](#restriction-rules) limit syntax and global names.
@@ -416,14 +416,21 @@ borrowed input, so the rule does not call it pure or locally owned.
 
 ### `light-fp/readonly-data`
 
-Reports mutable properties, index signatures, arrays, tuples, `Map`, and `Set`
-in data positions. It checks type aliases and non-ambient interfaces at any
-nesting depth, including generic arguments and members of a discriminated union.
-In domain files, it also checks explicit parameter and return data annotations
-on exported functions and function-valued bindings. When a module imports a type
-named `Map`, `Set`, or `Array` with `import`, that name is not the built-in, and
-the rule does not report it. A tuple in the test of a conditional type, such as
-`[T] extends [never]`, holds no data and is not reported.
+Reports mutable properties, index signatures, arrays, tuples, `Map`, `Set`, and
+`Record` in data positions. It checks type aliases and non-ambient interfaces at
+any nesting depth, including generic arguments and members of a discriminated
+union. In domain files, it also checks explicit parameter and return data
+annotations on exported functions and function-valued bindings. In domain files,
+it also checks the annotation of each module-level `const`, exported or not. The
+rule checks a constant with a function type only when the module exports it.
+
+A `Record<K, V>` needs the form `Readonly<Record<K, V>>`. A type named `Map`,
+`Set`, `Array`, or `Record` that a module imports with `import` is not the
+built-in. The rule does not report it. The rule also accepts a `Record` type
+that the same file declares at its top level. The rule does not report a tuple
+in the test of a conditional type, such as `[T] extends [never]`, because it
+holds no data. The same applies to a `Record` that is directly the check type or
+the `extends` type.
 
 Autofixable.
 
@@ -442,11 +449,11 @@ lacks it. The rule skips this report when a method, call, construct, or accessor
 member is present, and for `Readonly<Ref>`, `Readonly<A | B>`, and
 `Readonly<Record<...>>`. Nested wrappers can need two `--fix` passes.
 
-Private function signatures and local accumulators can use mutable annotations.
-A property that holds a function also needs `readonly`. The parameters and the
-result inside the function type stay outside the policy. Method, call, and
-constructor signatures nested inside a data declaration stay exempt. Ordinary
-data surrounding a callable member remains subject to the rule.
+Private function signatures and the local variables of a function can use
+mutable annotations. A property that holds a function also needs `readonly`. The
+parameters and the result inside the function type stay outside the policy.
+Method, call, and constructor signatures nested inside a data declaration stay
+exempt. Ordinary data surrounding a callable member remains subject to the rule.
 
 ### `light-fp/no-oo`
 
@@ -1002,8 +1009,9 @@ These limits are measured against the current implementation:
   required `super()` calls are also allowed. Other calls, awaits, construction,
   literals, binary expressions, sequences, and `void expr` are reported.
 - **Readonly checks use explicit syntax.** The rule covers the data positions
-  documented above. Library aliases and inferred exported types can hide
-  mutability. `Array`, `Map`, and `Set` are the named collections it checks.
+  documented above. Library aliases and inferred types can hide mutability.
+  `Array`, `Map`, `Record`, and `Set` are the named types it checks. The rule
+  does not report an interface that extends `Record`.
 - **Layer paths are rooted at the current working directory.** Run lint from the
   repository root. A filename outside `Deno.cwd()` keeps its whole-path
   fallback, and the same fallback applies when cwd access is denied. An

@@ -658,7 +658,7 @@ check("readonly-data", [
   },
   {
     name: "B3 an array nested in a generic",
-    source: `type A = { readonly m: Record<string, string[]> };`,
+    source: `type A = { readonly m: ReadonlyMap<string, string[]> };`,
     expect: fires("readonly-data"),
   },
   {
