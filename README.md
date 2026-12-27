@@ -523,7 +523,8 @@ important exception described below.
 
 These rules carry over the restrictions of the zts-model-1 TypeScript profile
 that apply to standard TypeScript. They apply to domain files only. Each table
-row names the ZTS diagnostic code that the restriction comes from.
+row names the ZTS diagnostic code that the restriction comes from. A `-` marks a
+restriction that does not come from ZTS.
 
 ### `light-fp/module-forms`
 
@@ -615,9 +616,15 @@ arrows.
 | A function declaration without a type on each parameter and on its return      | `function f(a: number): number { ... }`                                               | ZTS601   |
 | A function overload, or a repeated call or method signature in one type body   | One function whose parameter type is a union, or one function name for each signature | ZTS001   |
 | `g.call(...)`, `g.apply(...)`, `g.bind(...)`                                   | Call `g` directly, use an arrow for partial application, or use `Object.hasOwn`       | ZTS201   |
+| A method signature in a type, `{ run(x: T): R }`                               | `{ readonly run: (x: T) => R }`                                                       | -        |
 
 A function expression bound to a `const` belongs to `declaration-forms`. An
 object method belongs to `record-forms`, and a class method belongs to `no-oo`.
+
+TypeScript does not do the strict check on the parameters of a method signature.
+The fix writes a readonly function property. A signature with a computed key or
+without a return type has no fix. The rule skips ambient declarations and
+reports a repeated name as an overload only.
 
 ### `light-fp/statement-forms`
 

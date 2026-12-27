@@ -1,5 +1,5 @@
-import { assertEquals } from "@std/assert";
-import { diagnose, DOMAIN } from "./harness.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import { checkCompiler, diagnose, DOMAIN } from "./harness.ts";
 
 type FixEdit = ReturnType<Deno.lint.Fixer["replaceTextRange"]>;
 
@@ -173,8 +173,8 @@ assertFix(
 
 assertFix(
   "a Readonly literal keeps its wrapper when a method is present",
-  `type A = Readonly<{ a: string; load(): void }>;`,
-  `type A = Readonly<{ a: string; load(): void }>;`,
+  `type A = Readonly<{ a: string; [load](): void }>;`,
+  `type A = Readonly<{ a: string; [load](): void }>;`,
 );
 
 assertFix(
@@ -357,4 +357,47 @@ Deno.test("fix: every emitted fix typechecks", async () => {
       await Deno.remove(path);
     }
   }
+});
+
+assertFix(
+  "a method signature becomes a readonly function property",
+  `type P = { run(a: string): string };`,
+  `type P = { readonly run: (a: string) => string };`,
+);
+
+assertFix(
+  "a generic method signature keeps its type parameters",
+  `interface P { map<T>(value: T): readonly T[]; }`,
+  `interface P { readonly map: <T>(value: T) => readonly T[]; }`,
+);
+
+assertFix(
+  "an optional method signature stays optional",
+  `type P = { run?(a: string): string, stop: string };`,
+  `type P = { readonly run?: (a: string) => string, readonly stop: string };`,
+);
+
+assertFix(
+  "a method signature keeps its quoted key and comments",
+  `type P = { "a-b" /* key */ ?(x: string /* x */) // end\n: string };`,
+  `type P = { readonly "a-b"?: /* key */ (x: string /* x */) // end\n=> string };`,
+);
+
+assertFix(
+  "a method signature with a computed key or no return type has no fix",
+  `type P = { [key](a: string): string; run(a: string) };`,
+  `type P = { [key](a: string): string; run(a: string) };`,
+);
+
+Deno.test("fix: the function property restores the strict parameter check", async () => {
+  const method = `type Animal = { readonly name: string };
+type Dog = Animal & { readonly bark: string };
+type Feeder = { feed(d: Animal): string };
+const dogOnly = (d: Dog): string => d.bark;
+export const feeder: Feeder = { feed: dogOnly };`;
+  const unsound = await checkCompiler(method);
+  assertEquals(unsound.ok, true, unsound.stderr);
+  const sound = await checkCompiler(applyFixes(method));
+  assertEquals(sound.ok, false, sound.stderr);
+  assertStringIncludes(sound.stderr, "TS2322");
 });
