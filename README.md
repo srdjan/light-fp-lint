@@ -31,7 +31,9 @@ the rules enforce this syntactic contract:
 
 - module scope contains no mutable declaration, control flow, top-level await,
   bare expression statement, tagged template, or call, except a call that builds
-  a constant with a synchronous function of the same file.
+  a constant with a synchronous function of the same file. A function cannot
+  write `binding.member = value` on a module binding, or update or `delete` that
+  member.
 - imports do not name a recognised adapter segment, and direct uses of the
   plugin's ambient-effect vocabulary are reported.
 - explicit `throw`, `try`, `Promise.reject`, `.finally`, a continued `.catch`,
@@ -270,6 +272,18 @@ export const TABLE = buildTable(["a", "b"]); // fine
 export function emptyCache(): Cache {
   return { entries: [] };
 } // fine
+```
+
+The rule also reports a write to module state. It reports an assignment, an
+update, or a `delete` in a function on a member of a module declaration or of an
+import. A parameter, a local binding, and a name that shadows the module name
+stay allowed.
+
+```ts
+const hits = { count: 0 };
+export function record(): void {
+  hits.count += 1; // reported
+}
 ```
 
 ### `light-fp/no-ambient-effects`
@@ -951,6 +965,11 @@ These limits are measured against the current implementation:
 - **A local table builder can reach an imported effect or return a mutable
   value.** `pure-module` checks where the called function is declared, and not
   what it calls. A module-level `WeakMap` from a local function is not reported.
+- **`pure-module` does not see each write to module state.** It does not follow
+  an alias, such as `const entries = cache.entries`. It does not see a mutating
+  method call such as `cache.set(k, v)`. As a statement, `no-discarded-values`
+  reports that call. It also does not see a member in a destructuring pattern or
+  a loop head, such as `[cache.a] = values`.
 - **`no-hidden-rejection` reads the declared return type and the start of the
   call.** It does not see a return type that comes from a port, an alias of
   `Promise<Result<...>>`, a host object in a parameter such as `kv.get(key)`, or

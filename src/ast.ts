@@ -163,6 +163,149 @@ export const isFlatShorthandObjectPattern = (
     property.key.type === "Identifier" && property.value.type === "Identifier"
   );
 
+/** An identifier, or a chain of non-computed member reads such as `state.items`. */
+export const isReadChain = (node: Deno.lint.Node): boolean =>
+  node.type === "Identifier" ||
+  (node.type === "MemberExpression" && !node.computed &&
+    isReadChain(node.object));
+
+/** The identifier at the root of a read chain. */
+export const rootOf = (node: Deno.lint.Node): Deno.lint.Node =>
+  node.type === "MemberExpression" ? rootOf(node.object) : node;
+
+/** True when one of the binding patterns `patterns` declares `name`. */
+const binds = (
+  patterns: readonly (SyntaxNode | null)[],
+  name: string,
+): boolean => patterns.some((pattern) => patternNames(pattern).includes(name));
+
+/**
+ * The statements of a scope, with each exported declaration unwrapped. A
+ * switch body is one scope, so a case sees the declarations of every case.
+ */
+const statementsOf = (node: SyntaxNode): readonly Deno.lint.Node[] => {
+  if (node.type === "SwitchCase") {
+    return node.parent.cases.flatMap((switchCase) => switchCase.consequent);
+  }
+  if (
+    node.type !== "BlockStatement" && node.type !== "Program" &&
+    node.type !== "TSModuleBlock"
+  ) {
+    return [];
+  }
+  return node.body.map((statement) =>
+    (statement.type === "ExportNamedDeclaration" ||
+        statement.type === "ExportDefaultDeclaration") && statement.declaration
+      ? statement.declaration
+      : statement
+  );
+};
+
+type Binding = {
+  readonly alias: Deno.lint.Node | undefined;
+  readonly member?: string;
+};
+
+const isFunction = (
+  node: SyntaxNode,
+): node is
+  | Deno.lint.FunctionDeclaration
+  | Deno.lint.FunctionExpression
+  | Deno.lint.ArrowFunctionExpression =>
+  node.type === "FunctionDeclaration" ||
+  node.type === "FunctionExpression" ||
+  node.type === "ArrowFunctionExpression";
+
+/**
+ * The binding of `name` that `scope` declares. `alias` is the read chain of a
+ * `const` bound to one, and undefined for any other binding. The result is
+ * undefined when `scope` does not bind `name`. A `var` in a nested block
+ * counts only in that block, not in the whole function: Deno's recommended
+ * `no-var` rule refuses `var`.
+ */
+const bindingIn = (scope: SyntaxNode, name: string): Binding | undefined => {
+  const other: Binding = { alias: undefined };
+  if (isFunction(scope)) {
+    return binds([scope.id, ...scope.params], name) ? other : undefined;
+  }
+  if (scope.type === "ClassExpression") {
+    return binds([scope.id], name) ? other : undefined;
+  }
+  if (scope.type === "CatchClause") {
+    return binds([scope.param], name) ? other : undefined;
+  }
+  const head =
+    scope.type === "ForOfStatement" || scope.type === "ForInStatement"
+      ? scope.left
+      : scope.type === "ForStatement"
+      ? scope.init
+      : null;
+  if (head?.type === "VariableDeclaration") {
+    return binds(head.declarations.map((declarator) => declarator.id), name)
+      ? other
+      : undefined;
+  }
+  for (const statement of statementsOf(scope)) {
+    if (statement.type === "VariableDeclaration") {
+      for (const declarator of statement.declarations) {
+        if (
+          declarator.id.type === "Identifier" && declarator.id.name === name
+        ) {
+          const init = declarator.init;
+          return statement.kind === "const" && init !== null &&
+              isReadChain(init)
+            ? { alias: init }
+            : other;
+        }
+        if (
+          declarator.id.type === "ObjectPattern" &&
+          statement.kind === "const" && declarator.init !== null &&
+          isReadChain(declarator.init) &&
+          isFlatShorthandObjectPattern(declarator.id) &&
+          declarator.id.properties.some((property) =>
+            property.type === "Property" &&
+            property.value.type === "Identifier" &&
+            property.value.name === name
+          )
+        ) {
+          return { alias: declarator.init, member: name };
+        }
+        if (binds([declarator.id], name)) return other;
+      }
+    }
+    if (
+      (statement.type === "FunctionDeclaration" ||
+        statement.type === "ClassDeclaration" ||
+        statement.type === "ImportDeclaration") &&
+      binds(
+        statement.type === "ImportDeclaration"
+          ? statement.specifiers.map((specifier) => specifier.local)
+          : [statement.id],
+        name,
+      )
+    ) {
+      return other;
+    }
+  }
+  return undefined;
+};
+
+/** The nearest binding of `name` above `node`, with the scope that declares it. The result is undefined for a free name. */
+export const bindingOf = (
+  node: SyntaxNode,
+  name: string,
+): (Binding & { readonly scope: SyntaxNode }) | undefined => {
+  if (
+    node.type === "Program" || node.type === "Line" || node.type === "Block"
+  ) {
+    return undefined;
+  }
+  const binding = bindingIn(node.parent, name);
+  return binding === undefined
+    ? bindingOf(node.parent, name)
+    : { ...binding, scope: node.parent };
+};
+
 export const localValueExport = (
   specifier: Deno.lint.ExportSpecifier,
 ): Deno.lint.Identifier | undefined => {

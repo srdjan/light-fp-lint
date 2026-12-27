@@ -158,6 +158,142 @@ check("pure-module", [
     filename: ADAPTER,
     expect: silent,
   },
+  // A write from a function to a binding of the module keeps state.
+  {
+    name: "a member write to a module const",
+    source:
+      `const cache = { hits: 0 };\nexport const hit = (): void => { cache.hits = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a nested member write",
+    source:
+      `const cache = { a: { b: 0 } };\nexport function put(): void { cache.a.b = 1; }`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "an index write",
+    source:
+      `const cache: Record<string, number> = {};\nexport const put = (k: string): void => { cache[k] = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "an update of a module member",
+    source:
+      `const counter = { n: 0 };\nexport const next = (): number => counter.n++;`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a delete of a module member",
+    source:
+      `const cache: { a?: number } = {};\nexport const drop = (): boolean => delete cache.a;`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "each write is one report",
+    source:
+      `const cache = { a: 0, b: 0 };\nexport const put = (): void => { cache.a = 1; cache.b += 1; };`,
+    expect: fires("pure-module", 2),
+  },
+  {
+    name: "a write to a member of an import",
+    source:
+      `import { config } from "./config.ts";\nexport const put = (): void => { config.debug = true; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a member of an exported const",
+    source:
+      `export const cache = { a: 0 };\nexport const put = (): void => { cache.a = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a property of a module function",
+    source:
+      `function next(): void {}\nexport const put = (): void => { next.count = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a function that writes its own property",
+    source: `export function next(): void { next.count = 1; }`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a member of a default export in a prelude file",
+    source:
+      `// @light-fp prelude\nexport default function next(): void {}\nexport const put = (): void => { next.count = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to module state in a prelude file",
+    source:
+      `// @light-fp prelude\nconst cache = { a: 0 };\nexport const put = (): void => { cache.a = 1; };`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "a write to a member of a parameter",
+    source:
+      `const cache = { a: 0 };\nexport const put = (cache: { a: number }): void => { cache.a = 1; };`,
+    expect: silent,
+  },
+  {
+    name: "a write to a member of a local const",
+    source:
+      `export const make = (): { a: number } => { const out = { a: 0 }; out.a = 1; return out; };`,
+    expect: silent,
+  },
+  {
+    name: "a write to a member of a local let",
+    source:
+      `export const make = (): { a: number } => { let out = { a: 0 }; out.a++; return out; };`,
+    expect: silent,
+  },
+  {
+    name: "a local name that shadows a module name",
+    source:
+      `const cache = { a: 0 };\nexport const make = (): void => { const cache = { a: 0 }; cache.a = 1; };`,
+    expect: silent,
+  },
+  {
+    name: "a loop binding that shadows a module name",
+    source:
+      `const item = { a: 0 };\nexport const reset = (items: { a: number }[]): void => { for (const item of items) item.a = 0; };`,
+    expect: silent,
+  },
+  {
+    name: "a catch binding that shadows a module name",
+    source:
+      `const error = { seen: false };\nexport const mark = (run: () => void): void => { try { run(); } catch (error) { error.seen = true; } };`,
+    expect: silent,
+  },
+  {
+    name: "a function parameter that has the name of the function",
+    source: `export function next(next: { a: number }): void { next.a = 1; }`,
+    expect: silent,
+  },
+  {
+    name: "a write to a property of a nested function",
+    source:
+      `export const make = (): void => { function inner(): void { inner.count = 1; } };`,
+    expect: silent,
+  },
+  {
+    name: "a write to a global has no module binding",
+    source: `export const title = (): void => { document.title = "x"; };`,
+    expect: silent,
+  },
+  {
+    name: "a write at module scope is one report",
+    source: `const cache = { a: 0 };\ncache.a = 1;`,
+    expect: fires("pure-module"),
+  },
+  {
+    name: "adapters keep module state on purpose",
+    source:
+      `const cache = { a: 0 };\nexport const put = (): void => { cache.a = 1; };`,
+    filename: ADAPTER,
+    expect: silent,
+  },
 ]);
 
 check("no-ambient-effects", [
