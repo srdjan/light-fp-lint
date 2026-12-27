@@ -632,8 +632,9 @@ object method belongs to `record-forms`, and a class method belongs to `no-oo`.
 
 TypeScript does not do the strict check on the parameters of a method signature.
 The fix writes a readonly function property. A signature with a computed key or
-without a return type has no fix. The rule skips ambient declarations and
-reports a repeated name as an overload only.
+without a return type has no fix. If two merged interfaces repeat a name, the
+fixed text does not compile, and `deno check` reports TS2717. The rule skips
+ambient declarations and reports a repeated name as an overload only.
 
 The exported-arrow row covers a module `const`, also one that `export { name }`
 exports. An arrow that directly returns a typed arrow needs no return type of
@@ -989,7 +990,9 @@ These limits are measured against the current implementation:
   an alias, such as `const entries = cache.entries`. It does not see a mutating
   method call such as `cache.set(k, v)`. As a statement, `no-discarded-values`
   reports that call. It also does not see a member in a destructuring pattern or
-  a loop head, such as `[cache.a] = values`.
+  a loop head, such as `[cache.a] = values`. In a prelude file, a parameter
+  after an array hole can cause a false report when a module binding has its
+  name.
 - **`no-hidden-rejection` reads the declared return type and the start of the
   call.** It does not see a return type that comes from a port, an alias of
   `Promise<Result<...>>`, a host object in a parameter such as `kv.get(key)`, or
