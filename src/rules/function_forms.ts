@@ -1,6 +1,6 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { memberName, type SyntaxNode } from "../ast.ts";
+import { localValueExport, memberName, type SyntaxNode } from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 type ParameterOwner =
@@ -67,6 +67,12 @@ function functionProperty(
   }: ${signature.trimStart()}${gap}=> ${result.trimStart()}`;
 }
 
+// An arrow that directly returns a complete arrow states its result through it.
+function statesResult(arrow: Deno.lint.ArrowFunctionExpression): boolean {
+  return arrow.returnType !== undefined ||
+    (arrow.body.type === "ArrowFunctionExpression" && statesResult(arrow.body));
+}
+
 function isAnnotated(param: Deno.lint.Parameter): boolean {
   switch (param.type) {
     case "AssignmentPattern":
@@ -83,7 +89,8 @@ function isAnnotated(param: Deno.lint.Parameter): boolean {
  * a full signature. Each call states its arguments one by one. A function
  * expression, a generator, a default, optional, or rest parameter, and a
  * call-site spread each hide part of a function's contract from its reader. A
- * method signature turns off the strict check of its parameters.
+ * method signature turns off the strict check of its parameters. An exported
+ * arrow states its return type.
  */
 export const functionForms: Deno.lint.Rule = {
   create(context) {
@@ -184,7 +191,42 @@ export const functionForms: Deno.lint.Rule = {
       });
     };
 
+    const reportExportedArrows = (program: Deno.lint.Program): void => {
+      const exported = new Set(
+        program.body.flatMap((statement) =>
+          statement.type === "ExportNamedDeclaration"
+            ? statement.specifiers.flatMap((specifier) =>
+              localValueExport(specifier)?.name ?? []
+            )
+            : []
+        ),
+      );
+      for (const statement of program.body) {
+        const direct = statement.type === "ExportNamedDeclaration";
+        const declaration = direct ? statement.declaration : statement;
+        if (
+          declaration?.type !== "VariableDeclaration" ||
+          declaration.kind !== "const"
+        ) continue;
+        for (const { id, init } of declaration.declarations) {
+          if (
+            id.type !== "Identifier" || id.typeAnnotation ||
+            (!direct && !exported.has(id.name)) ||
+            init?.type !== "ArrowFunctionExpression" || statesResult(init)
+          ) continue;
+          context.report({
+            node: id,
+            message: "An exported arrow lacks a return type.",
+            hint:
+              "Annotate the return type, so that the checks of the result can see it.",
+          });
+        }
+      }
+    };
+
     return {
+      Program: reportExportedArrows,
+
       FunctionDeclaration(node) {
         reportParams(node);
         if (node.generator) reportGenerator(node);

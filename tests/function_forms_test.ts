@@ -354,6 +354,85 @@ check("function-forms", [
     source: `// @light-fp prelude\ntype P = { run(a: string): string };`,
     expect: silent,
   },
+  // Return types of exported arrows.
+  {
+    name: "an exported arrow without a return type",
+    source: "export const f = (x: number) => x;",
+    expect: fires("function-forms"),
+  },
+  {
+    name: "an arrow exported by name without a return type",
+    source: "const f = (x: number) => x; export { f };",
+    expect: fires("function-forms"),
+  },
+  {
+    name: "an arrow exported under another name without a return type",
+    source: "const f = (x: number) => x; export { f as g };",
+    expect: fires("function-forms"),
+  },
+  {
+    name: "an exported curried arrow without a return type reports once",
+    source: "export const f = (a: number) => (b: number) => a + b;",
+    expect: fires("function-forms"),
+  },
+  {
+    name: "each exported arrow of one const reports",
+    source: "export const f = () => 1, g = () => 2;",
+    expect: fires("function-forms", 2),
+  },
+  {
+    name: "an exported arrow with a return type is fine",
+    source: "export const f = (x: number): number => x;",
+    expect: silent,
+  },
+  {
+    name: "an exported arrow with a type on its binding is fine",
+    source: "export const f: F = (x) => x;",
+    expect: silent,
+  },
+  {
+    name: "an exported arrow that returns a typed arrow is fine",
+    source:
+      "export const f = (a: number) => (b: number) => (c: number): number => a + b + c;",
+    expect: silent,
+  },
+  {
+    name: "an arrow that is not exported needs no return type",
+    source: "const f = (x: number) => x;",
+    expect: silent,
+  },
+  {
+    name: "an export from another module does not export a local arrow",
+    source: `const f = (x: number) => x; export { f } from "./other.ts";`,
+    expect: silent,
+  },
+  {
+    name: "a nested arrow needs no return type",
+    source:
+      "export function g(): number { const f = (x: number) => x; return f(1); }",
+    expect: silent,
+  },
+  {
+    name: "a callback in an exported const needs no return type",
+    source: "export const ys = xs.map((x: number) => x);",
+    expect: silent,
+  },
+  {
+    name: "an arrow in a call needs no return type",
+    source: "export const f = memo((x: number) => x);",
+    expect: silent,
+  },
+  {
+    name: "an exported arrow in an adapter file is exempt",
+    source: "export const f = (x: number) => x;",
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "an exported arrow in a prelude file is exempt",
+    source: "// @light-fp prelude\nexport const f = (x: number) => x;",
+    expect: silent,
+  },
   // Function.prototype call helpers.
   {
     name: "a call member call",
