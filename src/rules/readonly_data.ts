@@ -242,11 +242,11 @@ export const readonlyData: Deno.lint.Rule = {
       });
     };
 
-    // The only type argument of `Readonly<...>`.
-    const readonlyArgumentOf = (node: Deno.lint.Node | undefined) => {
+    // The only type argument of a reference to `name`, such as `Readonly<...>`.
+    const onlyArgumentOf = (node: Deno.lint.Node | undefined, name: string) => {
       const [only, ...rest] = node?.type === "TSTypeReference" &&
           node.typeName.type === "Identifier" &&
-          node.typeName.name === "Readonly"
+          node.typeName.name === name
         ? node.typeArguments?.params ?? []
         : [];
       return rest.length === 0 ? only : undefined;
@@ -256,7 +256,7 @@ export const readonlyData: Deno.lint.Rule = {
     const readonlyLiteralOf = (
       node: Deno.lint.Node | undefined,
     ): Deno.lint.TSTypeLiteral | undefined => {
-      const argument = readonlyArgumentOf(node);
+      const argument = onlyArgumentOf(node, "Readonly");
       return argument?.type === "TSTypeLiteral" ? argument : undefined;
     };
 
@@ -359,9 +359,19 @@ export const readonlyData: Deno.lint.Rule = {
         counts.typeAlias + counts.interface + counts.class + counts.enum > 0;
     };
 
+    // `Partial` and `Required` keep the members readonly, so a `Readonly` around
+    // them also covers the record.
+    const isCoveredByReadonly = (node: Deno.lint.Node): boolean => {
+      const owner = context.sourceCode.getAncestors(node).at(-2);
+      if (!owner) return false;
+      return onlyArgumentOf(owner, "Readonly") === node ||
+        (onlyArgumentOf(owner, "Partial") === node ||
+            onlyArgumentOf(owner, "Required") === node) &&
+          isCoveredByReadonly(owner);
+    };
+
     const isExemptRecord = (node: Deno.lint.TSTypeReference): boolean =>
-      declaresType("Record") || inTypeTest(node) ||
-      readonlyArgumentOf(context.sourceCode.getAncestors(node).at(-2)) === node;
+      declaresType("Record") || inTypeTest(node) || isCoveredByReadonly(node);
 
     // In a data position, this reference gets the `Readonly<...>` fix.
     const isWrappableRecord = (node: Deno.lint.Node): boolean =>

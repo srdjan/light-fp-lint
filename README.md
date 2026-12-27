@@ -424,13 +424,13 @@ annotations on exported functions and function-valued bindings. In domain files,
 it also checks the annotation of each module-level `const`, exported or not. The
 rule checks a constant with a function type only when the module exports it.
 
-A `Record<K, V>` needs the form `Readonly<Record<K, V>>`. A type named `Map`,
-`Set`, `Array`, or `Record` that a module imports with `import` is not the
-built-in. The rule does not report it. The rule also accepts a `Record` type
-that the same file declares at its top level. The rule does not report a tuple
-in the test of a conditional type, such as `[T] extends [never]`, because it
-holds no data. The same applies to a `Record` that is directly the check type or
-the `extends` type.
+A `Record<K, V>` needs the form `Readonly<Record<K, V>>`. `Partial` and
+`Required` can stand between the two. A type named `Map`, `Set`, `Array`, or
+`Record` that a module imports with `import` is not the built-in. The rule does
+not report it. The rule also accepts a `Record` type that the same file declares
+at its top level. The rule does not report a tuple in the test of a conditional
+type, such as `[T] extends [never]`, because it holds no data. The same applies
+to a `Record` that is directly the check type or the `extends` type.
 
 Autofixable.
 

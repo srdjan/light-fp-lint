@@ -632,8 +632,8 @@ for (
       2,
     ],
     [
-      "a union inside Readonly",
-      `type A = Readonly<Record<string, number> | null>;`,
+      "Partial without Readonly",
+      `type A = Partial<Record<string, number>>;`,
       1,
     ],
     [
@@ -649,6 +649,12 @@ for (
     [
       "the only argument of Readonly",
       `type A = Readonly<Record<string, number>>;`,
+      0,
+    ],
+    [
+      "Partial or Required inside Readonly",
+      `type A = Readonly<Partial<Record<string, number>>>;
+      type B = Readonly<Required<Partial<Record<string, number>>>>;`,
       0,
     ],
     [
