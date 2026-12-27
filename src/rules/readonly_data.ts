@@ -301,6 +301,19 @@ export const readonlyData: Deno.lint.Rule = {
         ? `readonly ${elementText(node.elementType)}[]`
         : context.sourceCode.getText(node);
 
+    // The operator `readonly` binds looser than a postfix `[]`, `["key"]`, or `?`,
+    // so a readonly type before one of them needs parentheses.
+    const isPostfixOperand = (
+      node:
+        | Deno.lint.TSArrayType
+        | Deno.lint.TSTupleType
+        | Deno.lint.TSTypeReference,
+    ): boolean =>
+      node.parent.type === "TSArrayType" ||
+      node.parent.type === "TSOptionalType" ||
+      node.parent.type === "TSIndexedAccessType" &&
+        node.parent.objectType === node;
+
     const elementText = (element: Deno.lint.Node): string =>
       element.type === "TSArrayType" || LOOSE_TYPES.has(element.type)
         ? `(${readonlyArrayText(element)})`
@@ -447,7 +460,9 @@ export const readonlyData: Deno.lint.Rule = {
           ...(parent.type !== "TSArrayType" &&
             !isWrappableRecord(node.elementType) && {
             fix: (fixer) =>
-              node.elementType.type === "TSArrayType"
+              isPostfixOperand(node)
+                ? fixer.replaceText(node, `(${readonlyArrayText(node)})`)
+                : node.elementType.type === "TSArrayType"
                 ? fixer.replaceText(node, readonlyArrayText(node))
                 : fixer.insertTextBefore(node, "readonly "),
           }),
@@ -467,7 +482,7 @@ export const readonlyData: Deno.lint.Rule = {
           message: "Tuples in data types are readonly.",
           hint: "Write `readonly [T, U]`.",
           fix: (fixer) =>
-            parent.type === "TSArrayType"
+            isPostfixOperand(node)
               ? fixer.replaceText(
                 node,
                 `(readonly ${context.sourceCode.getText(node)})`,
@@ -510,11 +525,12 @@ export const readonlyData: Deno.lint.Rule = {
         }
         if (isLocalObjectAlias(name, node)) return;
         const element = node.typeArguments?.params[0];
+        const arrayText = element && `readonly ${elementText(element)}[]`;
         const fixed = name !== "Array"
           ? { target: node.typeName, text: replacement }
-          : element && {
+          : arrayText && {
             target: node,
-            text: `readonly ${elementText(element)}[]`,
+            text: isPostfixOperand(node) ? `(${arrayText})` : arrayText,
           };
         context.report({
           node: node.typeName,

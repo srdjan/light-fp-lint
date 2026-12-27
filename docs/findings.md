@@ -131,7 +131,9 @@ move the version pin in the skills.
 
 ### 5. The `readonly-data` fix of `Array<T>[]` does not compile
 
-- **Status:** `proposed`.
+- **Status:** `approved`. The fix adds parentheses when `[]`, `["key"]`, or `?`
+  follows the readonly type. The same defect was in `Array<Array<T>>`,
+  `T[]["length"]`, and `[T[]?]`, and for tuples, so one change covers them.
 - **Seen:** 2026-12-27, `light-fp-lint` (0.15.0), during work on the `Record`
   report. No project code had this form.
 - **Observed:** `deno lint --fix` changes this type:
@@ -142,5 +144,4 @@ move the version pin in the skills.
 
   The result is `readonly readonly string[][]`. The compiler reports TS1354. Two
   fixes start at the same offset, and Deno applies both in one pass.
-- **Expected:** `readonly (readonly string[])[]`. The outer array can wait for
-  the next pass, as it does for a `Record` element.
+- **Expected:** `readonly (readonly string[])[]`.

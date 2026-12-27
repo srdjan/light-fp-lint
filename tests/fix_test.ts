@@ -332,7 +332,16 @@ Deno.test("fix: real CLI converges on type-correct nested arrays and tuples", as
   try {
     await Deno.writeTextFile(
       path,
-      `export type B = { readonly a: number[][] };\nexport type Pairs = readonly [number][];\n`,
+      `export type B = { readonly a: number[][] };
+export type Pairs = readonly [number][];
+export type Named = Array<string>[];
+export type NamedTwice = Array<Array<string>>;
+export type NamedDeep = Array<string>[][];
+export type NamedLength = Array<string>["length"];
+export type Length = string[]["length"];
+export type First = [number, string][0];
+export type Optional = [Array<string>?, string[]?, [number]?];
+`,
     );
     const lint = await new Deno.Command(Deno.execPath(), {
       args: ["lint", "--fix", "--config", config, path],
@@ -348,7 +357,16 @@ Deno.test("fix: real CLI converges on type-correct nested arrays and tuples", as
     );
     assertEquals(
       await Deno.readTextFile(path),
-      `export type B = { readonly a: readonly (readonly number[])[] };\nexport type Pairs = readonly (readonly [number])[];\n`,
+      `export type B = { readonly a: readonly (readonly number[])[] };
+export type Pairs = readonly (readonly [number])[];
+export type Named = readonly (readonly string[])[];
+export type NamedTwice = readonly (readonly string[])[];
+export type NamedDeep = readonly (readonly (readonly string[])[])[];
+export type NamedLength = (readonly string[])["length"];
+export type Length = (readonly string[])["length"];
+export type First = (readonly [number, string])[0];
+export type Optional = readonly [(readonly string[])?, (readonly string[])?, (readonly [number])?];
+`,
     );
 
     const check = await new Deno.Command(Deno.execPath(), {
