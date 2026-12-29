@@ -146,3 +146,44 @@ move the version pin in the skills.
   The result is `readonly readonly string[][]`. The compiler reports TS1354. Two
   fixes start at the same offset, and Deno applies both in one pass.
 - **Expected:** `readonly (readonly string[])[]`.
+
+### 6. A mapped type without `readonly` gives no report
+
+- **Status:** `proposed`
+- **Seen:** 2026-12-29, private project B (0.16.0), in a type that maps a union
+  of names to numbers.
+- **Observed:** version 0.16.0 reports `Record<Seat, number>`, but it reports
+  nothing for the same type in this form:
+
+  ```ts
+  type Seat = "north" | "south";
+  export type Scores = { [S in Seat]: number };
+  ```
+
+- **Expected:** a `readonly-data` report with the fix
+  `{ readonly [S in Seat]: number }`. A mapped type over `keyof T` that has no
+  modifier keeps the modifiers of `T`, so it needs a separate decision.
+
+### 7. A list of components with different parameters needs a method signature
+
+- **Status:** `proposed`
+- **Seen:** 2026-12-29, `hsx` (0.16.0), one public type.
+- **Observed:** `function-forms` reports `bind` here, and its autofix does not
+  compile at the place where the value is used:
+
+  ```ts
+  type Params = Readonly<Record<string, string>>;
+  export type Component = {
+    bind(params: Params): string;
+  };
+  type Item = {
+    readonly bind: (params: { readonly id: string }) => string;
+  };
+  export const list = (item: Item): readonly Component[] => [item];
+  ```
+
+  With `readonly bind: (params: Params) => string`, the compiler reports TS2322,
+  because `Params` can lack `id`. The report is correct: the method signature
+  turns off that check. The code checks the parameters at run time.
+- **Expected:** a decision. One option is no change: the project records an
+  exception with a reason. The other option is a hint that names this case.
