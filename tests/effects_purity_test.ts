@@ -146,10 +146,29 @@ for (
     ["default export", `export default Deno;`],
     ["free function alias", `const get = fetch;`],
     ["sourceless export alias", `export { Deno };`],
+    ["effect member beside a pure one", `const { max, random } = Math;`],
+    ["renamed effect member", `const { ["random"]: roll } = Math;`],
+    ["assigned effect member", `let now;\n({ now } = Date);`],
+    ["rest element", `const { max, ...others } = Math;`],
+    ["computed key", `const { [key]: value } = Math;`],
+    ["pure member of an ambient object", `const { errors } = Deno;`],
   ] as const
 ) {
   Deno.test(`no-ambient-effects: ${testCase[0]} is reported`, () => {
     assertRuleCount("light-fp/no-ambient-effects", testCase[1], 1);
+  });
+}
+
+for (
+  const source of [
+    `const { max, min: least } = Math;`,
+    `const { UTC } = Date;`,
+    `let max;\n({ max } = Math);`,
+    `const { subtle } = crypto;`,
+  ]
+) {
+  Deno.test(`no-ambient-effects: pure members are fine: ${source}`, () => {
+    assertRuleCount("light-fp/no-ambient-effects", source, 0);
   });
 }
 

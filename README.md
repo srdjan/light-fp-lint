@@ -306,9 +306,11 @@ the same capture positions cover `Date`, `fetch`, `alert`, `confirm`, `prompt`,
 
 The member list covers `Date.now`, `Math.random`, `performance.now`,
 `crypto.randomUUID`, and `crypto.getRandomValues`, including computed string
-access such as `Date["now"]`. Constructors cover zero-argument `new Date()`,
-`new WebSocket`, `new Worker`, `new XMLHttpRequest`, `new EventSource`, and
-`new BroadcastChannel`.
+access such as `Date["now"]`. An object pattern such as
+`const { max, random } = Math` reports only the members of this list. A rest
+element or a computed key can take any member, so it reports the object.
+Constructors cover zero-argument `new Date()`, `new WebSocket`, `new Worker`,
+`new XMLHttpRequest`, `new EventSource`, and `new BroadcastChannel`.
 
 The rule also reports `import.meta`. It reads the module location, the
 entry-point flag, and host extensions without a parameter. `new.target` stays

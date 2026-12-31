@@ -1,9 +1,11 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
 import {
+  destructuredMembersOf,
   localValueExport,
   memberName,
   ownEntry,
+  patternPropertyName,
   valueBindingQuery,
 } from "../ast.ts";
 import { layerOf } from "../layer.ts";
@@ -149,6 +151,35 @@ export const noAmbientEffects: Deno.lint.Rule = {
       return false;
     };
 
+    // `const { max, random } = Math` takes only the members that it names. A
+    // rest element or a computed key can take any member.
+    const reportNamedMembers = (
+      pattern: Deno.lint.Node,
+      source: Deno.lint.Identifier,
+    ): boolean => {
+      const members = ownEntry(AMBIENT_MEMBERS, source.name);
+      if (
+        !members || pattern.type !== "ObjectPattern" ||
+        pattern.properties.some((property) =>
+          patternPropertyName(property) === undefined
+        )
+      ) return false;
+      for (
+        const { node, name } of destructuredMembersOf(
+          pattern,
+          source,
+          source.name,
+          isBound,
+        )
+      ) {
+        const capability = ownEntry(members, name);
+        if (capability) {
+          report(node, `\`${source.name}.${name}()\``, capability);
+        }
+      }
+      return true;
+    };
+
     return {
       ImportDeclaration(node) {
         const source = node.source.value;
@@ -200,9 +231,15 @@ export const noAmbientEffects: Deno.lint.Rule = {
       Identifier(node) {
         if (!isAliasPosition(node)) return;
         const capability = capabilityOf(node.name);
-        if (capability && !isBound(node)) {
-          report(node, `\`${node.name}\``, capability);
-        }
+        if (!capability || isBound(node)) return;
+        const { parent } = node;
+        const pattern = parent.type === "VariableDeclarator"
+          ? parent.id
+          : parent.type === "AssignmentExpression"
+          ? parent.left
+          : undefined;
+        if (pattern && reportNamedMembers(pattern, node)) return;
+        report(node, `\`${node.name}\``, capability);
       },
 
       NewExpression(node) {
