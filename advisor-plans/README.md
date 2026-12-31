@@ -15,9 +15,9 @@ maintains the index.
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------- | ------ | ---------- | ------ |
 | [001](001-fix-project-graph-baseline.md)                    | Fix broken `check:project-graph` baseline and wire it into CI                        | P1       | S      | -          | DONE   |
 | [002](002-stop-hook-static-config-prefilter.md)             | Pre-filter `deno.json` lint plugins statically in Codex Stop hook                    | P1       | M      | 001        | TODO   |
-| [003](003-exclude-ambient-declare-from-scope-bindings.md)   | Exclude ambient `declare` bindings from scope analysis in `src/ast.ts`               | P1       | S      | -          | TODO   |
-| [004](004-catch-triple-slash-and-jsdoc-ts-suppressions.md)  | Catch triple-slash and JSDoc `@ts-*` suppressions in `no-unsafe-cast`                | P1       | S      | -          | TODO   |
-| [005](005-normalize-layer-boundary-specifiers.md)           | Normalize percent-encoding and case in `src/layer.ts`                                | P1       | S      | -          | TODO   |
+| [003](003-exclude-ambient-declare-from-scope-bindings.md)   | Exclude ambient `declare` bindings from scope analysis in `src/ast.ts`               | P1       | S      | -          | DONE   |
+| [004](004-catch-triple-slash-and-jsdoc-ts-suppressions.md)  | Catch triple-slash and JSDoc `@ts-*` suppressions in `no-unsafe-cast`                | P1       | S      | -          | DONE   |
+| [005](005-normalize-layer-boundary-specifiers.md)           | Normalize percent-encoding and case in `src/layer.ts`                                | P1       | S      | -          | DONE   |
 | [006](006-close-shorthand-destructuring-member-bypasses.md) | Close flat destructuring bypasses for `JSON.parse`, `Promise.reject`, and `Object.*` | P1       | S      | 003        | TODO   |
 | [007](007-cache-ast-traversal-and-bindings.md)              | Cache prototype child keys and share per-AST binding analysis                        | P2       | M      | 003, 006   | TODO   |
 

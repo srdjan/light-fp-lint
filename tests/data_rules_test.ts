@@ -387,6 +387,30 @@ export const value = 1;`;
   assertEquals(diagnosticsFor("no-unsafe-cast", suppression).length, 1);
 });
 
+Deno.test("no-unsafe-cast: catches triple-slash and jsdoc suppression comments", () => {
+  const reported = [
+    `/// @ts-ignore: reason\nexport const x: number = 1;`,
+    `//// @ts-ignore\nexport const x: number = 1;`,
+    `/// @ts-expect-error: reason\nexport const x: number = 1;`,
+    `/// @ts-nocheck: reason\nexport const x: number = 1;`,
+    `/* @ts-ignore */\nexport const x: number = 1;`,
+    `/** @ts-ignore */\nexport const x: number = 1;`,
+    `/** @ts-expect-error */\nexport const x: number = 1;`,
+    `/** @ts-nocheck */\nexport const x: number = 1;`,
+  ];
+  for (const source of reported) {
+    assertEquals(diagnosticsFor("no-unsafe-cast", source).length, 1, source);
+  }
+
+  const allowed = [
+    `/// Never write @ts-ignore here\nexport const x: number = 1;`,
+    `/** Avoid @ts-ignore here */\nexport const x: number = 1;`,
+  ];
+  for (const source of allowed) {
+    assertEquals(diagnosticsFor("no-unsafe-cast", source).length, 0, source);
+  }
+});
+
 const redundantWrapper = (source: string): number =>
   diagnosticsFor("readonly-data", source).filter((diagnostic) =>
     diagnostic.message.includes("redundant")

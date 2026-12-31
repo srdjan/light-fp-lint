@@ -423,3 +423,9 @@ function merge(l: L, r: R): { kind: "a" } { return { ...l, ...r }; }`;
   assertEquals(result.ok, false);
   assertStringIncludes(result.stderr, "TS2322");
 });
+
+Deno.test("record-forms: declare const Object does not shadow the global", () => {
+  const source =
+    `declare const Object: { assign: (a: object, b: object) => object }; export const f = (a: object, b: object): object => Object.assign(a, b);`;
+  assertEquals(ruleCount("record-forms", source), 1);
+});

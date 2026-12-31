@@ -495,6 +495,28 @@ check("ambient-names", [
     expect: fires("ambient-names"),
   },
   {
+    name: "declare const does not bind a value",
+    source: `declare const Deno: unknown; export const x = Deno;`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "declare function does not bind a value",
+    source:
+      `declare function fetch(u: string): unknown; export const x = fetch;`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "declare enum does not bind a value",
+    source: `declare enum Map { A } export const x = Map;`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "declare namespace does not bind a value",
+    source:
+      `declare namespace Deno { const args: readonly string[]; } export const x = Deno;`,
+    expect: fires("ambient-names"),
+  },
+  {
     name: "another object with a parse member is fine",
     source:
       `import { parser } from "./other.ts"; export const a = parser.parse("1");`,

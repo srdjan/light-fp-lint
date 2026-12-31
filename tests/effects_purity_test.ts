@@ -1044,6 +1044,46 @@ Deno.test("no-ambient-effects: a nested binding leaves a top-level use ambient",
   );
 });
 
+Deno.test("no-ambient-effects: declare const Deno does not shadow the global", () => {
+  assertRuleCount(
+    "light-fp/no-ambient-effects",
+    `declare const Deno: { readonly version: { readonly deno: string } }; export const v = (): string => Deno.version.deno;`,
+    1,
+  );
+});
+
+Deno.test("no-ambient-effects: declare function fetch does not shadow the global", () => {
+  assertRuleCount(
+    "light-fp/no-ambient-effects",
+    `declare function fetch(url: string): Promise<unknown>; export const run = (url: string): Promise<unknown> => fetch(url);`,
+    1,
+  );
+});
+
+Deno.test("no-ambient-effects: declare class WebSocket does not shadow the global", () => {
+  assertRuleCount(
+    "light-fp/no-ambient-effects",
+    `declare class WebSocket { constructor(u: string); } export const mk = (u: string): WebSocket => new WebSocket(u);`,
+    1,
+  );
+});
+
+Deno.test("no-ambient-effects: declare global does not shadow the global", () => {
+  assertRuleCount(
+    "light-fp/no-ambient-effects",
+    `declare global { var fetch: (u: string) => Promise<unknown>; } export const run = (u: string): Promise<unknown> => fetch(u);`,
+    1,
+  );
+});
+
+Deno.test("no-ambient-effects: a real function overload with implementation stays locally bound", () => {
+  assertRuleCount(
+    "light-fp/no-ambient-effects",
+    `function Date(x: number): number; function Date(x: number): number { return x; } export const v = (): number => Date(1);`,
+    0,
+  );
+});
+
 for (
   const [name, source, ranges] of [
     [

@@ -11,6 +11,26 @@ check("layer-boundary", [
     expect: fires("layer-boundary"),
   },
   {
+    name: "percent-encoded adapter segment",
+    source: `import { x } from "../%61dapters/http.ts";`,
+    expect: fires("layer-boundary"),
+  },
+  {
+    name: "percent-encoded slash after adapter segment",
+    source: `import { x } from "../adapters%2Fhttp.ts";`,
+    expect: fires("layer-boundary"),
+  },
+  {
+    name: "mixed-case adapter segment",
+    source: `import { x } from "../Adapters/http.ts";`,
+    expect: fires("layer-boundary"),
+  },
+  {
+    name: "mixed-case main entrypoint",
+    source: `import { x } from "../Main.ts";`,
+    expect: fires("layer-boundary"),
+  },
+  {
     name: "B2 re-export from an adapter",
     source: `export { x } from "../adapters/auth.ts";`,
     expect: fires("layer-boundary"),
@@ -494,6 +514,12 @@ check("no-throw", [
     source:
       `export function f(Promise: Rejecter, e: E): number { return Promise.reject(e); }`,
     expect: silent,
+  },
+  {
+    name: "declare const Promise does not shadow the global",
+    source:
+      `declare const Promise: { reject: (e: unknown) => Promise<never> }; export const f = (): Promise<never> => Promise.reject("x");`,
+    expect: fires("no-throw"),
   },
   {
     name: "a finally call is hidden cleanup",

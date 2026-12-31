@@ -212,4 +212,20 @@ Deno.test("layer: a query or fragment never makes a path an adapter path", () =>
   assertEquals(isAdapterPath("/repo/src/adapters/x.ts#frag", undefined), true);
   assertEquals(isAdapterPath("/repo/src/adapters/x.ts?v=1", undefined), true);
   assertEquals(isAdapterPath("/repo/src/core/main.ts?x", undefined), true);
+  assertEquals(
+    isAdapterPath("/repo/src/core/x.ts?v=1#%61dapters/y", undefined),
+    false,
+  );
+});
+
+Deno.test("layer: percent-encoded and mixed-case adapter paths are normalised", () => {
+  assertEquals(isAdapterPath("../%61dapters/http.ts", undefined), true);
+  assertEquals(isAdapterPath("../%41dapters/http.ts", undefined), true);
+  assertEquals(isAdapterPath("../adapters%2Fhttp.ts", undefined), true);
+  assertEquals(isAdapterPath("../adapters%5Chttp.ts", undefined), true);
+  assertEquals(isAdapterPath("../Adapters/http.ts", undefined), true);
+  assertEquals(isAdapterPath("../INFRA/db.ts", undefined), true);
+  assertEquals(isAdapterPath("../Main.TS", undefined), true);
+  assertEquals(isAdapterPath("../%ZZinvalid/core.ts", undefined), false);
+  assertEquals(probe("", "/repo/src/domain/Foo_TEST.ts"), "adapter");
 });

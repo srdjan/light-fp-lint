@@ -46,6 +46,7 @@ const LINTABLE_EXTENSIONS = [
 ];
 
 const TEST_MARKERS = ["_test", ".test", "_bench", ".bench"];
+const HEX_DIGITS = "0123456789abcdefABCDEF";
 
 export function toPosix(filename: FileName): FileName {
   return filename.replaceAll("\\", "/");
@@ -82,15 +83,39 @@ export function pathWithinRoot(
   return posix.startsWith(prefix) ? posix.slice(prefix.length) : posix;
 }
 
+function isHexPair(text: string): boolean {
+  return text.length === 2 &&
+    HEX_DIGITS.includes(text[0] ?? "") &&
+    HEX_DIGITS.includes(text[1] ?? "");
+}
+
+function decodeAsciiPercent(text: string): string {
+  const parts = text.split("%");
+  let result = parts[0] ?? "";
+  for (const part of parts.slice(1)) {
+    const hex = part.slice(0, 2);
+    if (isHexPair(hex)) {
+      const code = parseInt(hex, 16);
+      if (code >= 0x20 && code <= 0x7e) {
+        result = `${result}${String.fromCharCode(code)}${part.slice(2)}`;
+        continue;
+      }
+    }
+    result = `${result}%${part}`;
+  }
+  return result;
+}
+
 function pathWithoutDecoration(filename: string): string {
   const beforeQuery = toPosix(filename).split("?")[0] ?? "";
-  return beforeQuery.split("#")[0] ?? "";
+  const beforeHash = beforeQuery.split("#")[0] ?? "";
+  return toPosix(decodeAsciiPercent(beforeHash));
 }
 
 function lintableStem(filename: string): string | undefined {
   const dot = filename.lastIndexOf(".");
   if (dot === -1) return undefined;
-  return LINTABLE_EXTENSIONS.includes(filename.slice(dot + 1))
+  return LINTABLE_EXTENSIONS.includes(filename.slice(dot + 1).toLowerCase())
     ? filename.slice(0, dot)
     : undefined;
 }
@@ -105,7 +130,8 @@ export function isAdapterPath(
 ): Answer {
   const segments = pathWithinRoot(pathWithoutDecoration(filename), root)
     .split("/")
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((segment) => segment.toLowerCase());
   const basename = segments.at(-1) ?? "";
   const stem = lintableStem(basename) ??
     (basename.includes(".") ? "" : basename);
@@ -119,7 +145,8 @@ export function isTestFile(filename: FileName): Answer {
   const posix = toPosix(filename);
   const stem = lintableStem(posix);
   if (!stem) return false;
-  return TEST_MARKERS.some((marker) => stem.endsWith(marker));
+  const lowerStem = stem.toLowerCase();
+  return TEST_MARKERS.some((marker) => lowerStem.endsWith(marker));
 }
 
 /** The pragma token found before the first statement, valid or not. */

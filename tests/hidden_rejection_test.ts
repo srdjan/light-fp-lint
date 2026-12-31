@@ -123,4 +123,13 @@ check("no-hidden-rejection", [
     filename: ADAPTER,
     expect: silent,
   },
+  {
+    name: "declare const Deno does not shadow the host API",
+    source:
+      `declare const Deno: { readTextFile: (p: string) => Promise<string> };\n${
+        reader(`const text = await Deno.readTextFile(path);\n${OK}`)
+      }`,
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
 ]);

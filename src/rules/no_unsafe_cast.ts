@@ -2,7 +2,8 @@
 // void callback and is driven by mutation it does not own.
 import { isDomain } from "../layer.ts";
 
-const SUPPRESSIONS = /^\s*@ts-(ignore|expect-error|nocheck)\b/;
+const LINE_SUPPRESSION = /^\/*\s*@ts-(ignore|expect-error|nocheck)\b/;
+const BLOCK_SUPPRESSION = /^\**\s*@ts-(ignore|expect-error|nocheck)\b/;
 
 const CAST_HINT =
   "Annotate the declaration, narrow the value, or put the brand cast beside its local brand declaration.";
@@ -95,7 +96,10 @@ export const noUnsafeCast: Deno.lint.Rule = {
     return {
       Program() {
         for (const comment of context.sourceCode.getAllComments()) {
-          const match = SUPPRESSIONS.exec(comment.value);
+          const pattern = comment.type === "Line"
+            ? LINE_SUPPRESSION
+            : BLOCK_SUPPRESSION;
+          const match = pattern.exec(comment.value);
           if (!match) continue;
           context.report({
             range: comment.range,

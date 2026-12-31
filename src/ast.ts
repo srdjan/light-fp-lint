@@ -330,6 +330,8 @@ const collectBindings = (
       addName(scope, name);
     }
   };
+  const isAmbientClass = (node: Deno.lint.ClassDeclaration): boolean =>
+    node.declare || /^declare\b/.test(sourceCode.getText(node));
 
   const visit = (
     value: unknown,
@@ -360,15 +362,19 @@ const collectBindings = (
         }
         break;
       case "VariableDeclaration":
-        for (const declarator of value.declarations) {
-          add(value.kind === "var" ? variableScope : scope, declarator.id);
+        if (!value.declare) {
+          for (const declarator of value.declarations) {
+            add(value.kind === "var" ? variableScope : scope, declarator.id);
+          }
         }
         break;
       case "TSDeclareFunction":
+        break;
       case "TSEnumDeclaration":
-        add(scope, value.id);
+        if (!value.declare) add(scope, value.id);
         break;
       case "TSModuleDeclaration":
+        if (value.declare) return;
         if (value.id.type === "Identifier") add(scope, value.id);
         break;
       case "FunctionDeclaration":
@@ -382,6 +388,7 @@ const collectBindings = (
         break;
       case "ClassDeclaration":
       case "ClassExpression":
+        if (value.type === "ClassDeclaration" && isAmbientClass(value)) return;
         if (value.type === "ClassDeclaration") add(scope, value.id);
         scope = value;
         add(scope, value.id);
