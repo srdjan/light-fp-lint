@@ -273,7 +273,7 @@ move the version pin in the skills.
 
 ### 14. `no-ambient-effects` reports pure members that a pattern takes from `Math`
 
-- **Status:** `approved` on 2026-12-31, for the release after 0.17.0.
+- **Status:** `approved`, landed in `31670a0` for 0.18.0.
 - **Seen:** 2026-12-31, private project C (0.17.0), in a trial. The project does
   not use the plugin. Two modules take functions such as `max` and `sin` from
   `Math`.
