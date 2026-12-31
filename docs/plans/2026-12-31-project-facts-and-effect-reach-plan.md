@@ -41,7 +41,7 @@ export type ImportTarget =
 export type ImportEdge = {
   readonly from: string;
   readonly specifier: string;
-  readonly kind: "value" | "type" | "inline-type";
+  readonly kind: "value" | "type" | "inline-type" | "data";
   readonly dynamic: boolean;
   readonly to: ImportTarget;
 };
@@ -83,8 +83,9 @@ export function sourceFilesUnder(
    `ImportExpression`, and `TSImportType`.
 5. `kind` is `type` for `import type`, `export type`, and `import("x").T`. It is
    `inline-type` when the declaration has at least one specifier and each one
-   has its own `type` keyword. It is `value` for all other forms, and for each
-   `import()`.
+   has its own `type` keyword. It is `data` when the declaration has an import
+   attribute, such as `with { type: "text" }`, because such an import runs no
+   code. It is `value` for all other forms, and for each `import()`.
 6. `dynamic` is true only for `import()`. A string literal and a template
    without a substitution give the specifier. Any other argument gives
    `Computed`, and `specifier` is then the source text of the argument.
@@ -260,28 +261,30 @@ Each list is sorted. A declaration has the form `file#name`.
   declaration with the effect. A reference to a host module, or to a host name
   that an adapter exports again, has only the module name in `path`.
 - **`loads`:** a strict file imports a module that runs an effect on import, or
-  whose own imports lead to one.
+  whose own imports lead to one. Each pair of strict file and module with the
+  effect gives one entry.
 - **`direct`:** a strict declaration has an effect itself. `deno lint` reports
   it, or a comment suppresses it. `reach` is the number of other strict
   declarations that reach it. The effect does not spread further, but another
   crossing in the same declaration is still reported.
 - **`outside`:** each package, and each file outside `project.files`, that a
-  traced file uses. E1 does not look inside it. A file that is not a source
-  file, such as JSON, holds no code and is not listed.
+  traced file uses. E1 does not look inside it. A host module such as `node:fs`
+  is an effect, so it is not listed. A `data` import is not listed.
 - **`untraced`:** each reference that E1 cannot resolve, as `file:line name`.
 
 ### Behavior
 
-1. E1 traces the strict files and each file that they reach through edges whose
-   kind is not `type`. The edges of F1 give each target. E1 does not run
-   `deno info`.
+1. E1 traces the strict files and each file that they reach through edges of the
+   kinds `value` and `inline-type`. The edges of F1 give each target. E1 does
+   not run `deno info`.
 2. One `runPlugin` pass per file gives the declarations, their references, and
    the effects. The effects come from the rule `noAmbientEffects`. That rule is
    silent in an adapter, so the pass puts `// @light-fp domain` before the text.
    The layer of the file still comes from F1.
 3. An effect is a report of that rule inside a declaration, an `import()`, or a
-   value from a host module. `Deno.errors` is not an effect. The rule file
-   exports its `isHostModule` for this purpose. No rule behavior changes.
+   value from a host module. `Deno.errors` and `import.meta` give constants, so
+   they are not effects. The rule file exports its `isHostModule` for this
+   purpose. No rule behavior changes.
 4. A reference is a use of a top-level declaration or of an import, by its
    binding and not by its name. A type position is not a reference.
 5. The search starts at the effects and goes back along the references. It has
@@ -305,6 +308,33 @@ no file. It does not fail for a finding.
 `metadoor`, `nextreg-demo`, and `preferans`, the crossings agree with those of
 the probe on the same tree, or each difference has an explanation. The report on
 `bassmate` states that this project does not use the layers.
+
+### Result on 2026-12-31
+
+The report ran on four projects, and it changed no file. The time includes the
+start of Deno.
+
+| Project        | Strict files | Crossings | Loads | Direct | Untraced | Time |
+| -------------- | -----------: | --------: | ----: | -----: | -------: | ---: |
+| `metadoor`     |          436 |        48 |     7 |     23 |        0 |  5 s |
+| `nextreg-demo` |          815 |        11 |     0 |    136 |        1 |  5 s |
+| `preferans`    |          150 |         2 |     0 |     43 |        0 |  1 s |
+| `bassmate`     |          297 |         0 |     0 |    196 |        0 |  6 s |
+
+- **Crossings.** They agree with the probe in `nextreg-demo` and `preferans`. In
+  `metadoor`, the probe has two more, and both read only `import.meta`.
+- **Loads.** All 7 are one false report. `engine_registry.ts` calls a factory on
+  import, and only a returned method has the effect. The trial therefore found
+  no true load in any of the four projects.
+- **`bassmate`.** It does not use the layers, so its files are strict only by
+  default. With the layers that its own lint table states, the 16 files of its
+  three music packages reach no effect. A planted import of `getConfig` in
+  `packages/harmony/` passed its lint, and E1 reported it.
+- **Size.** `effect_reach.ts` has about 670 lines. The estimate was 300 to 450.
+
+The trial changed three points of the first design. `import.meta` is not an
+effect, code under `if (import.meta.main)` does not run on import, and F1 has
+the kind `data`.
 
 ## After the units
 

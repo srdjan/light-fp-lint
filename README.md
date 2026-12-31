@@ -186,6 +186,12 @@ the intended scope before you enable it in CI. The check follows declared
 imports. Callback effects and trusted package behavior require separate
 evidence.
 
+Run `deno task report:effects <project> <source>...` in this repository to
+report effect reach. The report shows where a `domain` or `prelude` file refers
+to an effect in an adapter. It also shows imports that run an effect, and direct
+effects. It lists what it cannot judge or resolve. A finding does not fail the
+task.
+
 The repository example in `examples/src/domain/managed_effect.good.ts` shows how
 to use these checks together. `parseSignup` validates `unknown` input and copies
 the caller's roles. A signup can be ready to store or stored with an ID.

@@ -84,7 +84,7 @@ const HOST_MODULES: ReadonlySet<string> = new Set([
 
 const NODE_SCHEME = "node:";
 
-const isHostModule = (source: string): boolean => {
+export const isHostModule = (source: string): boolean => {
   if (!source.startsWith(NODE_SCHEME)) return false;
   const [name = ""] = source.slice(NODE_SCHEME.length).split("/");
   return HOST_MODULES.has(name);

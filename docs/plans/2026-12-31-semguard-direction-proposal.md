@@ -240,3 +240,11 @@ the saved results. `reach_test.ts` is the first probe, with known faults, and
    ask again before the release. B, do not build it. Recommended: A.
 2. **E1 (effect reach).** Options: A, build the trial U4 after U2. B, drop it
    and repair only `answerStudioQuestion` in `metadoor`. Recommended: A.
+
+## Correction on 2026-12-31
+
+The row "Modules in `metadoor` that run an effect on import: 3" is wrong. The
+probe followed imports with `with { type: "text" }`, which load a file as text
+and do not run it. The build of E1 found no true case in `metadoor`. The other
+rows do not depend on this fault. See the results in
+`2026-12-31-project-facts-and-effect-reach-plan.md`.

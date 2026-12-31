@@ -49,8 +49,9 @@
     "check:coverage": "deno test -A tools/project_coverage_test.ts",
     "check:strict": "deno test -A tools/project_coverage_test.ts -- strict",
     "check:project-graph": "deno task check:coverage && deno test -A tools/project_facts_test.ts tools/project_graph_test.ts",
+    "report:effects": "deno test -A tools/effect_report.ts --",
     "verify:plugin": "deno run -A tools/verify_plugin.ts",
-    "ci:base": "deno fmt --check && deno check src tests tools && deno task check:coverage && deno test -A tools/project_facts_test.ts tools/project_graph_test.ts && deno lint && deno task check:strict && deno publish --dry-run --allow-dirty",
+    "ci:base": "deno fmt --check && deno check src tests tools && deno task check:coverage && deno test -A tools/project_facts_test.ts tools/effect_reach_test.ts tools/project_graph_test.ts && deno lint && deno task check:strict && deno publish --dry-run --allow-dirty",
     "ci": "deno task ci:base && LIGHT_FP_REQUIRE_NAMED_HOOKS=1 deno test -A tests"
   }
 }
