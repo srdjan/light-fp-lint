@@ -184,6 +184,39 @@ Owner: main session. The scripts stay in `demos/semguard-direction/`.
    review, so also report the cycles.
 4. Record files, edges, targets by tag, and time for each project.
 
+### Result on 2026-12-31
+
+The trial passed on all four projects. No project file changed.
+
+| Project        | Files |  Edges | Unresolved | Time in ms |
+| -------------- | ----: | -----: | ---------: | ---------: |
+| `metadoor`     | 1,826 | 11,429 |          1 |      1,836 |
+| `nextreg-demo` | 1,395 | 12,274 |          1 |      1,235 |
+| `preferans`    |   475 |  2,851 |          0 |        473 |
+| `bassmate`     |   506 |  2,433 |          0 |        662 |
+
+- **Oracle.** The TypeScript compiler finds the same 28,987 imports, with the
+  same kinds.
+- **`metadoor` and `nextreg-demo`.** F1 finds each import that their own readers
+  find. Their readers also report 9 and 19 specifiers that are not imports.
+- **`bassmate`.** One import was planted for each of the 21 patterns.
+
+| Form of the import      | Its own plugin | F1       |
+| ----------------------- | -------------- | -------- |
+| Relative path           | 21 of 21       | 21 of 21 |
+| Alias                   | 9 of 21        | 21 of 21 |
+| Template in `import()`  | 0 of 21        | 21 of 21 |
+| `import("x").T`         | 0 of 21        | 21 of 21 |
+| Wrong letters in a path | 7 of 20        | 20 of 20 |
+
+- **`preferans` migration.** Each of the 19 import rules reports its forbidden
+  imports by path and by alias, and the project's 1,511 tests pass. The checker
+  went from 424 to 339 lines, and its test from 200 to 267 lines.
+
+The migration showed two costs. Three entries of `RULES` named a package by its
+alias, and they now use the resolved name. F1 reads files and not text in
+memory, so the test must write each planted import to a temporary project.
+
 ## U4. E1 in `tools/`
 
 Model: Sonnet, after U2. Turn budget: not measured, stop at 80 turns. The
@@ -192,10 +225,11 @@ the behavior and not for the style.
 
 ### Interface
 
-`tools/effect_reach.ts` exports `effectReach(project: Project)`. It returns
-`Promise<Result<EffectReport>>`, and it takes the import targets from F1.
+`tools/effect_reach.ts` exports `EffectReport` and this function:
 
 ```ts
+export function effectReach(project: Project): Promise<Result<EffectReport>>;
+
 export type EffectReport = {
   readonly crossings: readonly {
     readonly file: string;
@@ -209,43 +243,68 @@ export type EffectReport = {
     readonly module: string;
     readonly effect: string;
   }[];
-  readonly suppressed: readonly {
+  readonly direct: readonly {
     readonly declaration: string;
     readonly effect: string;
     readonly reach: number;
   }[];
-  readonly packages: readonly string[];
+  readonly outside: readonly string[];
   readonly untraced: readonly string[];
 };
 ```
 
-- A crossing is a reference from a strict file to an adapter declaration that
-  reaches an effect. `path` lists the declarations as `file#name`.
-- A load is a strict file that imports a module which runs an effect on import.
-- `suppressed` lists each suppressed effect in a strict file, and the number of
-  strict declarations that reach it. The effect does not spread further.
-- `packages` lists each external package that a traced file uses. E1 does not
-  look inside it.
-- `untraced` lists each reference that E1 cannot resolve.
+Each list is sorted. A declaration has the form `file#name`.
+
+- **`crossings`:** a strict declaration refers to an adapter declaration that
+  reaches an effect. `path` goes from that adapter declaration to the
+  declaration with the effect. A reference to a host module, or to a host name
+  that an adapter exports again, has only the module name in `path`.
+- **`loads`:** a strict file imports a module that runs an effect on import, or
+  whose own imports lead to one.
+- **`direct`:** a strict declaration has an effect itself. `deno lint` reports
+  it, or a comment suppresses it. `reach` is the number of other strict
+  declarations that reach it. The effect does not spread further, but another
+  crossing in the same declaration is still reported.
+- **`outside`:** each package, and each file outside `project.files`, that a
+  traced file uses. E1 does not look inside it. A file that is not a source
+  file, such as JSON, holds no code and is not listed.
+- **`untraced`:** each reference that E1 cannot resolve, as `file:line name`.
+
+### Behavior
+
+1. E1 traces the strict files and each file that they reach through edges whose
+   kind is not `type`. The edges of F1 give each target. E1 does not run
+   `deno info`.
+2. One `runPlugin` pass per file gives the declarations, their references, and
+   the effects. The effects come from the rule `noAmbientEffects`. That rule is
+   silent in an adapter, so the pass puts `// @light-fp domain` before the text.
+   The layer of the file still comes from F1.
+3. An effect is a report of that rule inside a declaration, an `import()`, or a
+   value from a host module. `Deno.errors` is not an effect. The rule file
+   exports its `isHostModule` for this purpose. No rule behavior changes.
+4. A reference is a use of a top-level declaration or of an import, by its
+   binding and not by its name. A type position is not a reference.
+5. The search starts at the effects and goes back along the references. It has
+   no cache of partial results, so recursion gives the correct answer.
 
 ### Tests
 
-`tools/effect_reach_test.ts` writes the control project to a temporary directory
+`tools/effect_reach_test.ts` writes a control project to a temporary directory
 and compares the complete report. The cases are those of
-`demos/semguard-direction/control-reviews/`, with the known misses and the known
-false reports. The test names each known error, so that a later repair changes
-the expected value.
+`demos/semguard-direction/control-reviews/`. The test groups and names the known
+misses and the known false reports, so that a later repair changes the expected
+value. The test gives an error for a project without a strict file.
 
 `tools/effect_report.ts` prints the report of one project. The task is
 `deno task report:effects <project> <source>...`. It fails when a source matches
-no file.
+no file. It does not fail for a finding.
 
 ### Accepted when
 
 `deno task ci` returns exit code 0, and the control gives the exact report. On
-`metadoor` and `nextreg-demo`, the crossings agree with the saved results of the
-probe, or each difference has an explanation. The report on `bassmate` states
-that this project has no layers yet.
+`metadoor`, `nextreg-demo`, and `preferans`, the crossings agree with those of
+the probe on the same tree, or each difference has an explanation. The report on
+`bassmate` states that this project does not use the layers.
 
 ## After the units
 
