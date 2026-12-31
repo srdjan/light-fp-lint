@@ -187,3 +187,86 @@ move the version pin in the skills.
   turns off that check. The code checks the parameters at run time.
 - **Expected:** a decision. One option is no change: the project records an
   exception with a reason. The other option is a hint that names this case.
+
+### 8. Ambient `declare`, triple-slash/JSDoc `@ts-*`, layer-path encodings, and flat destructuring bypassed core rules
+
+- **Status:** `approved`, landed in `3ecb96d` and `dff652c` for 0.17.0.
+- **Seen:** 2026-12-31, `light-fp-lint` (0.16.0), during the 0.16.0 audit.
+- **Observed:** version 0.16.0 treated `declare const fetch`, `declare class`,
+  and `declare namespace` bindings as local shadows in `src/ast.ts`, missed
+  `/// @ts-ignore` and `/** @ts-expect-error */` in `no-unsafe-cast`, missed
+  percent-encoded or case-variant adapter paths in `src/layer.ts`, and missed
+  flat destructured reads such as `const { parse } = JSON`,
+  `const { reject } = Promise`, and `const { assign } = Object`.
+- **Expected:** ignore ambient `declare` statements in value-binding queries,
+  catch triple-slash and JSDoc `@ts-*` suppressions, normalize ASCII
+  percent-encoding and case in layer classification, and report flat
+  destructured reads of banned global members.
+
+### 9. `no-hidden-rejection` missed wrapper expressions and post-`.catch()` chains
+
+- **Status:** `approved`, landed in `e60f16d` for 0.17.0.
+- **Seen:** 2026-12-31, `light-fp-lint` (0.16.0), during the 0.16.0 audit.
+- **Observed:** version 0.16.0 stayed silent in `Promise<Result<...>>` functions
+  on optional-chained or asserted host calls and on chains that add a
+  one-argument `.then(...)` after `.catch(...)`:
+
+  ```ts
+  const a = await Deno?.readTextFile(path);
+  const b = await fetch(url)!;
+  const c = await fetch(url).catch(fallback).then((r) => r.json());
+  ```
+
+- **Expected:** unwrap `ChainExpression`, `TSAsExpression`,
+  `TSSatisfiesExpression`, `TSTypeAssertion`, and `TSNonNullExpression`, and
+  treat a rejection as handled only when the outermost unwrapped call handles
+  it.
+
+### 10. `prefer-type-for-data` autofix emitted invalid syntax on default exports and line comments
+
+- **Status:** `approved`, landed in `e60f16d` for 0.17.0.
+- **Seen:** 2026-12-31, `light-fp-lint` (0.16.0), during the 0.16.0 audit.
+- **Observed:** `deno lint --fix` aborted with a syntax error on
+  `export default interface Foo { readonly x: number }` (rewritten to invalid
+  `export default type Foo = ...;`) and on
+  `export interface Bar // note\n{ readonly x: number }` (stripping the line
+  break so `= { ... };` fell inside the comment).
+- **Expected:** report `export default interface` without offering a fix, and
+  preserve any trailing line terminator before `=`.
+
+### 11. `statement-forms` flagged loops in returning `switch` cases and missed multiline chains
+
+- **Status:** `approved`, landed in `e60f16d` for 0.17.0.
+- **Seen:** 2026-12-31, `light-fp-lint` (0.16.0), during the 0.16.0 audit.
+- **Observed:** version 0.16.0 reported a returning `switch` case containing
+  `for (const y of ys) { if (y === 0) continue; } return 1;`, and missed live
+  mutations on formatted multiline chains (`state\n  .items.push(x)` inside
+  `for (const x of state.items)`).
+- **Expected:** stop unlabeled `break` at nested loops and nested `switch`, stop
+  unlabeled `continue` at nested loops only, stop all jumps at nested
+  function/static-block boundaries, and normalize read-chain names from AST
+  identifiers rather than raw source slices.
+
+### 12. `readonly-data` omitted fixes for `readonly T[][]` and missed curried exported arrows
+
+- **Status:** `approved`, landed in `39b3a55` for 0.17.0.
+- **Seen:** 2026-12-31, `light-fp-lint` (0.16.0), during the 0.16.0 audit.
+- **Observed:** version 0.16.0 reported `readonly string[][]` with no autofix,
+  and passed `export const f = (a: number) => (b: string[]): string[] => b;`
+  without reporting mutable parameter or return types on the inner curried
+  arrow.
+- **Expected:** emit the inner array fix when the outer `TSArrayType` is already
+  wrapped in `readonly`, and check curried exported arrow chains when the outer
+  arrow omits a return type annotation.
+
+### 13. `no-oo` missed computed string-literal keys and reported top-level `declare` forms
+
+- **Status:** `approved`, landed in `39b3a55` for 0.17.0.
+- **Seen:** 2026-12-31, `light-fp-lint` (0.16.0), during the 0.16.0 audit.
+- **Observed:** version 0.16.0 missed
+  `{ ["__proto__"]: {}, ["valueOf"]: () => 1 }` and
+  `{ readonly ["valueOf"]: () => number }`, while reporting top-level ambient
+  `declare interface`, `declare function`, and `declare enum` declarations.
+- **Expected:** inspect computed string-literal keys while ignoring computed
+  identifiers, and exempt top-level ambient `declare` declarations (while
+  continuing to check non-ambient function overloads).
