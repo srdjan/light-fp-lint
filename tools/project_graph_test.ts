@@ -49,7 +49,7 @@ Deno.test("resolved imports use code edges and classify their real local targets
         "missing.ts": 'export { value } from "./absent.ts";',
         "bare.ts": 'export { value } from "@absent/value";',
         "computed.ts":
-          "export const load = (target: string) => import(target);",
+          "export const load = (target: string): Promise<unknown> => import(target);",
         "linked.ts": 'export { clock } from "./link.ts";',
         "unsupported.ts":
           'export { value } from "./data.json" with { type: "json" };',
