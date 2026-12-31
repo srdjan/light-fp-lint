@@ -225,14 +225,14 @@ const allowedUnitCalls = (
 
 const isAllowedStatementExpression = (
   node: Deno.lint.Node,
-  unitCalls: ReadonlySet<UnitUse>,
+  getUnitCalls: () => ReadonlySet<UnitUse>,
 ): boolean =>
   node.type === "AssignmentExpression" ||
   node.type === "UpdateExpression" ||
   node.type === "YieldExpression" ||
+  (node.type === "CallExpression" && node.callee.type === "Super") ||
   ((node.type === "CallExpression" || node.type === "AwaitExpression") &&
-    unitCalls.has(node)) ||
-  (node.type === "CallExpression" && node.callee.type === "Super");
+    getUnitCalls().has(node));
 
 const isDirective = (
   node: Deno.lint.ExpressionStatement,
@@ -266,10 +266,12 @@ export const noDiscardedValues: Deno.lint.Rule = {
   create(context) {
     if (layerOf(context.filename, context.sourceCode) === "adapter") return {};
 
-    const unitCalls = allowedUnitCalls(
-      context.sourceCode.ast,
-      context.sourceCode,
-    );
+    let unitCalls: ReadonlySet<UnitUse> | undefined;
+    const getUnitCalls = (): ReadonlySet<UnitUse> =>
+      unitCalls ??= allowedUnitCalls(
+        context.sourceCode.ast,
+        context.sourceCode,
+      );
 
     return {
       ExpressionStatement(node) {
@@ -300,8 +302,8 @@ export const noDiscardedValues: Deno.lint.Rule = {
         // prologue is metadata, yield advances a generator, super() is required,
         // and a proven unit call has no meaningful result. Every other expression
         // makes a value and then silently loses it.
-        if (isAllowedStatementExpression(expression, unitCalls)) return;
         if (isDirective(node, ancestors)) return;
+        if (isAllowedStatementExpression(expression, getUnitCalls)) return;
 
         context.report({
           node,

@@ -19,7 +19,7 @@ maintains the index.
 | [004](004-catch-triple-slash-and-jsdoc-ts-suppressions.md)  | Catch triple-slash and JSDoc `@ts-*` suppressions in `no-unsafe-cast`                | P1       | S      | -          | DONE   |
 | [005](005-normalize-layer-boundary-specifiers.md)           | Normalize percent-encoding and case in `src/layer.ts`                                | P1       | S      | -          | DONE   |
 | [006](006-close-shorthand-destructuring-member-bypasses.md) | Close flat destructuring bypasses for `JSON.parse`, `Promise.reject`, and `Object.*` | P1       | S      | 003        | DONE   |
-| [007](007-cache-ast-traversal-and-bindings.md)              | Cache prototype child keys and share per-AST binding analysis                        | P2       | M      | 003, 006   | TODO   |
+| [007](007-cache-ast-traversal-and-bindings.md)              | Cache prototype child keys and share per-AST binding analysis                        | P2       | M      | 003, 006   | DONE   |
 
 Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED (<reason>)` |
 `REJECTED (<reason>)`

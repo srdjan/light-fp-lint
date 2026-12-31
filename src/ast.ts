@@ -23,6 +23,7 @@ const SKIPPED_KEYS = new Set([
 export const childValuesOf = (value: unknown): readonly unknown[] => {
   if (typeof value !== "object" || value === null) return [];
   const prototype = Object.getPrototypeOf(value);
+  if (prototype === null) return [];
   return Object.getOwnPropertyNames(prototype)
     .filter((key) => !SKIPPED_KEYS.has(key))
     .map((key) => Reflect.get(value, key));
@@ -469,16 +470,23 @@ export const localBindings = (
   return names;
 };
 
+const bindingQueries = new WeakMap<
+  Deno.lint.Program,
+  (node: Deno.lint.Identifier) => boolean
+>();
+
 export const valueBindingQuery = (
   sourceCode: Deno.lint.SourceCode,
 ): (node: Deno.lint.Identifier) => boolean => {
+  const cached = bindingQueries.get(sourceCode.ast);
+  if (cached !== undefined) return cached;
   const scopes = new WeakMap<SyntaxNode, Set<string>>();
   collectBindings(sourceCode, (scope, name) => {
     const names = scopes.get(scope) ?? new Set<string>();
     names.add(name);
     scopes.set(scope, names);
   }, false);
-  return (node) => {
+  const query = (node: Deno.lint.Identifier): boolean => {
     let child: SyntaxNode = node;
     while (
       child.type !== "Program" && child.type !== "Line" &&
@@ -493,4 +501,6 @@ export const valueBindingQuery = (
     }
     return false;
   };
+  bindingQueries.set(sourceCode.ast, query);
+  return query;
 };

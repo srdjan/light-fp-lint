@@ -62,7 +62,7 @@ const chainRoot = (
  */
 export const noHiddenRejection: Deno.lint.Rule = {
   create(context) {
-    const isBound = valueBindingQuery(context.sourceCode);
+    let isBound: ((node: Deno.lint.Identifier) => boolean) | undefined;
 
     const leavesResultFunction = (node: Deno.lint.Node): boolean => {
       const ancestors = context.sourceCode.getAncestors(node);
@@ -78,7 +78,10 @@ export const noHiddenRejection: Deno.lint.Rule = {
 
     const check = (node: Deno.lint.Node, awaited: Deno.lint.Node) => {
       const root = chainRoot(awaited);
-      if (!root || !HOST_APIS.has(root.name) || isBound(root)) return;
+      if (
+        !root || !HOST_APIS.has(root.name) ||
+        (isBound ??= valueBindingQuery(context.sourceCode))(root)
+      ) return;
       if (!leavesResultFunction(node)) return;
       context.report({
         node: awaited,
