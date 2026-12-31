@@ -188,9 +188,9 @@ evidence.
 
 Run `deno task report:effects <project> <source>...` in this repository to
 report effect reach. The report shows where a `domain` or `prelude` file refers
-to an effect in an adapter. It also shows imports that run an effect, and direct
-effects. It lists what it cannot judge or resolve. A finding does not fail the
-task.
+to an effect in an adapter. It also shows direct effects. It does not report an
+effect that runs on import. It lists what it cannot judge or resolve. A finding
+does not fail the task.
 
 The repository example in `examples/src/domain/managed_effect.good.ts` shows how
 to use these checks together. `parseSignup` validates `unknown` input and copies

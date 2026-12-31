@@ -14,14 +14,13 @@ Deno.test("report:effects", async () => {
   if (report._tag === "Err") throw new Error(report.error);
 
   const { files } = project.value;
-  const { crossings, loads, direct, outside, untraced } = report.value;
+  const { crossings, direct, outside, untraced } = report.value;
   const lists = {
     crossings: crossings.map((it) =>
       `${it.file}:${it.line} ${it.declaration} -> ${
         it.path.join(" -> ")
       } (${it.effect})`
     ),
-    loads: loads.map((it) => `${it.file} loads ${it.module} (${it.effect})`),
     direct: direct.map((it) =>
       `${it.declaration} (${it.effect}) reached by ${it.reach}`
     ),

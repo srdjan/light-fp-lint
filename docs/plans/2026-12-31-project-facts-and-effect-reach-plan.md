@@ -340,3 +340,16 @@ the kind `data`.
 
 Report the results and ask for a decision about U3. The user classifies the
 `metadoor` findings.
+
+## Decisions on 2026-12-31
+
+The user approved four changes:
+
+1. **F1.** It moves to `src/` and becomes the export
+   `@srdjan/light-fp-lint/project`. The user publishes it.
+2. **E1.** It stays in `tools/`, and the list `loads` is removed, because it
+   found no true case in four projects. An effect that runs on import is now a
+   known miss of the control project.
+3. **`metadoor`.** `answerStudioQuestion` takes the edit ID as a parameter.
+4. **Finding 14.** `no-ambient-effects` reports only the effect members that an
+   object pattern takes.

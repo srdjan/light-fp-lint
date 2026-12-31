@@ -72,18 +72,6 @@ const found = {
     'import { Clock } from "../../lib/view.tsx";',
     "export const page = () => <Clock />;",
   ),
-  "app/found/load_chain.ts": lines(
-    'import { one } from "../../lib/over_boot.ts";',
-    "export const two = (): number => one + one;",
-  ),
-  "app/found/load_named_import.ts": lines(
-    'import { LIMIT } from "../../lib/boot.ts";',
-    "export const limit = (): number => LIMIT;",
-  ),
-  "app/found/load_side_effect_import.ts": lines(
-    'import "../../lib/boot.ts";',
-    "export const one = 1;",
-  ),
   "app/found/missing_export.ts": lines(
     'import { absent } from "../../lib/clock.ts";',
     "export const read = (): number => absent();",
@@ -136,10 +124,6 @@ const silent = {
   "app/silent/import_as_text.ts": lines(
     'import source from "../../lib/boot.ts" with { type: "text" };',
     "export const size = (): number => source.length;",
-  ),
-  "app/silent/import_of_a_main_module.ts": lines(
-    'import { usage } from "../../lib/command.ts";',
-    "export const help = (): string => usage;",
   ),
   "app/silent/import_meta_constant.ts": lines(
     'import { here } from "../../lib/here.ts";',
@@ -197,6 +181,10 @@ const knownMisses = {
     'import { id } from "../../lib/ids.ts";',
     "export const next = (): string => id();",
   ),
+  "app/miss/effect_on_import.ts": lines(
+    'import { LIMIT } from "../../lib/boot.ts";',
+    "export const limit = (): number => LIMIT;",
+  ),
   "app/miss/file_outside_sources.ts": lines(
     'import { vendorStamp } from "../../lib/uses_vendor.ts";',
     "export const read = (): number => vendorStamp();",
@@ -245,10 +233,6 @@ const library = {
     "export const stamp = (): number => Date.now();",
     'export const pad = (n: number): string => String(n).padStart(2, "0");',
   ),
-  "lib/command.ts": adapter(
-    'export const usage = "command <name>";',
-    "if (import.meta.main) console.log(Deno.args);",
-  ),
   "lib/data.json": '{ "size": 1 }\n',
   "lib/default_clock.ts": adapter(
     "export default function now(): number {",
@@ -292,12 +276,6 @@ const library = {
   "lib/namespace_user.ts": adapter(
     'import * as io from "./clock.ts";',
     "export const viaNamespace = (): number => io.stamp();",
-  ),
-  "lib/listener.ts": adapter('addEventListener("unload", () => {});'),
-  "lib/over_boot.ts": adapter(
-    'import "./boot.ts";',
-    'import "./listener.ts";',
-    "export const one = 1;",
   ),
   "lib/recursion.ts": adapter(
     'import { stamp } from "./clock.ts";',
@@ -478,28 +456,6 @@ const expected: EffectReport = {
       stamp,
       "Date.now",
     ),
-  ],
-  loads: [
-    {
-      file: "app/found/load_chain.ts",
-      module: "lib/boot.ts",
-      effect: "Deno.mkdirSync",
-    },
-    {
-      file: "app/found/load_chain.ts",
-      module: "lib/listener.ts",
-      effect: 'addEventListener("unload", () => {})',
-    },
-    {
-      file: "app/found/load_named_import.ts",
-      module: "lib/boot.ts",
-      effect: "Deno.mkdirSync",
-    },
-    {
-      file: "app/found/load_side_effect_import.ts",
-      module: "lib/boot.ts",
-      effect: "Deno.mkdirSync",
-    },
   ],
   direct: [
     {

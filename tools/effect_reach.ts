@@ -15,11 +15,6 @@ export type EffectReport = {
     readonly path: readonly string[];
     readonly effect: string;
   }[];
-  readonly loads: readonly {
-    readonly file: string;
-    readonly module: string;
-    readonly effect: string;
-  }[];
   readonly direct: readonly {
     readonly declaration: string;
     readonly effect: string;
@@ -33,11 +28,10 @@ type Reference = {
   readonly name: string;
   readonly member: string | undefined;
   readonly offset: number;
-  readonly callsOnImport: boolean;
 };
 
 type Declaration = {
-  readonly effects: { readonly what: string; readonly onImport: boolean }[];
+  readonly effects: string[];
   readonly references: Reference[];
 };
 
@@ -200,14 +194,7 @@ function isUse(node: Name): boolean {
   }
 }
 
-const isCallee = (node: Name | Deno.lint.MemberExpression): boolean =>
-  (node.parent.type === "CallExpression" ||
-    node.parent.type === "NewExpression") && node.parent.callee === node;
-
-function referenceOf(
-  node: Name,
-  deferred: readonly Deno.lint.Range[],
-): Reference {
+function referenceOf(node: Name): Reference {
   const parent = node.parent;
   const read = parent.type === "MemberExpression" && parent.object === node
     ? parent
@@ -220,8 +207,6 @@ function referenceOf(
       ? parent.property.name
       : undefined,
     offset: node.range[0],
-    callsOnImport: (isCallee(node) || read !== undefined && isCallee(read)) &&
-      !deferred.some((it) => contains(it, node.range)),
   };
 }
 
@@ -238,17 +223,12 @@ function parseModule(filename: string, source: string): Module {
     stars: [],
   };
   const spans: Span[] = [];
-  // The code that an import does not run.
-  const deferred: Deno.lint.Range[] = [];
   const dynamicImports: Deno.lint.Range[] = [];
   const names: Name[] = [];
   const declarationsAt = (range: Deno.lint.Range): readonly Declaration[] =>
     spans.find((it) => contains(it.range, range))?.names.flatMap((name) =>
       module.declarations.get(name) ?? []
     ) ?? [];
-  const addFunction = (node: Deno.lint.Node) => {
-    deferred.push(node.range);
-  };
 
   const diagnostics = Deno.lint.runPlugin(
     {
@@ -271,14 +251,6 @@ function parseModule(filename: string, source: string): Module {
                   });
                 }
               },
-              FunctionDeclaration: addFunction,
-              FunctionExpression: addFunction,
-              ArrowFunctionExpression: addFunction,
-              IfStatement(node) {
-                if (textOf(node.test) === "import.meta.main") {
-                  deferred.push(node.consequent.range);
-                }
-              },
               ImportExpression(node) {
                 dynamicImports.push(node.range);
               },
@@ -297,7 +269,7 @@ function parseModule(filename: string, source: string): Module {
                   if (!isUse(node)) continue;
                   const binding = bindingOf(node, name);
                   if (binding && binding.scope.type !== "Program") continue;
-                  const reference = referenceOf(node, deferred);
+                  const reference = referenceOf(node);
                   for (const declaration of declarationsAt(node.range)) {
                     declaration.references.push(reference);
                   }
@@ -325,9 +297,8 @@ function parseModule(filename: string, source: string): Module {
   for (const { range, what } of effects) {
     // These give constants: an error class, and the location of the module.
     if (/^(Deno\.errors|import\.meta)\b/.test(what)) continue;
-    const onImport = !deferred.some((it) => contains(it, range));
     for (const declaration of declarationsAt(range)) {
-      declaration.effects.push({ what, onImport });
+      declaration.effects.push(what);
     }
   }
   return module;
@@ -470,19 +441,16 @@ const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 function solve(
   graph: Graph,
   strictFiles: ReadonlySet<string>,
-  staticImports: ReadonlyMap<string, readonly string[]>,
 ): Omit<EffectReport, "outside"> {
   type Use = { readonly from: string; readonly offset: number };
   const files = new Map<string, string>();
   const users = new Map<string, Use[]>();
-  const importCalls: { readonly path: string; readonly id: string }[] = [];
   const untraced = new Set<string>();
   const direct = new Map<string, string>();
   const reached = new Map<
     string,
     { readonly effect: string; readonly next?: string }
   >();
-  const onImport = new Map<string, string>();
   const isStrict = (id: string) => strictFiles.has(files.get(id) ?? "");
   // The hosts come first, so a reference to one is a shortest path.
   for (const to of graph.targets.values()) {
@@ -496,10 +464,8 @@ function solve(
       const from = `${path}#${name}`;
       files.set(from, path);
       const [first] = effects;
-      if (first && strictFiles.has(path)) direct.set(from, first.what);
-      else if (first) reached.set(from, { effect: first.what });
-      const atImport = effects.find((it) => it.onImport);
-      if (atImport && !onImport.has(path)) onImport.set(path, atImport.what);
+      if (first && strictFiles.has(path)) direct.set(from, first);
+      else if (first) reached.set(from, { effect: first });
 
       for (const reference of references) {
         const { offset } = reference;
@@ -515,9 +481,6 @@ function solve(
           const uses = users.get(target.id) ?? [];
           users.set(target.id, uses);
           uses.push({ from, offset });
-          if (reference.callsOnImport) {
-            importCalls.push({ path, id: target.id });
-          }
         }
       }
     }
@@ -572,35 +535,11 @@ function solve(
     return [...seen].filter(isStrict).length;
   };
 
-  for (const { path, id } of importCalls) {
-    const effect = reached.get(id)?.effect;
-    if (effect !== undefined && !onImport.has(path)) {
-      onImport.set(path, effect);
-    }
-  }
-  const loads: EffectReport["loads"][number][] = [];
-  for (const file of strictFiles) {
-    // A strict file that it imports has its own entries.
-    const chain = new Set(
-      staticImports.get(file)?.filter((it) => !strictFiles.has(it)),
-    );
-    for (const module of chain) {
-      const effect = onImport.get(module);
-      if (effect !== undefined && !strictFiles.has(module)) {
-        loads.push({ file, module, effect });
-      }
-      for (const next of staticImports.get(module) ?? []) chain.add(next);
-    }
-  }
-
   return {
     crossings: [...crossings.values()].toSorted((a, b) =>
       compare(a.file, b.file) || a.line - b.line ||
       compare(a.declaration, b.declaration) ||
       compare(a.path.join(), b.path.join())
-    ),
-    loads: loads.toSorted((a, b) =>
-      compare(a.file, b.file) || compare(a.module, b.module)
     ),
     direct: [...direct].toSorted(([a], [b]) => compare(a, b)).map(
       ([declaration, effect]) => ({
@@ -631,10 +570,8 @@ export async function effectReach(
     runtime.map((it) => [targetKey(it.from, it.specifier), it.to]),
   );
   const local = Map.groupBy(
-    runtime.flatMap(({ from, dynamic, to }) =>
-      to._tag === "File" && paths.has(to.path)
-        ? [{ from, dynamic, path: to.path }]
-        : []
+    runtime.flatMap(({ from, to }) =>
+      to._tag === "File" && paths.has(to.path) ? [{ from, path: to.path }] : []
     ),
     (it) => it.from,
   );
@@ -643,12 +580,6 @@ export async function effectReach(
   for (const file of traced) {
     for (const { path } of local.get(file) ?? []) traced.add(path);
   }
-  const staticImports = new Map(
-    [...local].map(([from, imports]) => [
-      from,
-      imports.flatMap((it) => it.dynamic ? [] : [it.path]),
-    ]),
-  );
 
   const read = await Promise.all(
     [...traced].toSorted().map((path) => readModule(project.root, path)),
@@ -668,7 +599,7 @@ export async function effectReach(
   return {
     _tag: "Ok",
     value: {
-      ...solve({ modules, targets }, strictFiles, staticImports),
+      ...solve({ modules, targets }, strictFiles),
       outside: [...new Set(outside)].toSorted(),
     },
   };
