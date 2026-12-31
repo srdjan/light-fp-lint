@@ -2,7 +2,7 @@
 import { assertEquals } from "@std/assert";
 import { dirname, join } from "node:path";
 import { effectReach, type EffectReport } from "./effect_reach.ts";
-import { type Project, readProject } from "./project_facts.ts";
+import { type Project, readProject } from "../src/project.ts";
 
 async function withProject(
   files: Readonly<Record<string, string>>,

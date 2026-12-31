@@ -346,7 +346,8 @@ Report the results and ask for a decision about U3. The user classifies the
 The user approved four changes:
 
 1. **F1.** It moves to `src/` and becomes the export
-   `@srdjan/light-fp-lint/project`. The user publishes it.
+   `@srdjan/light-fp-lint/project`. The user publishes it. The code is in
+   `src/project_facts.ts`, and its test is `tests/project_test.ts`.
 2. **E1.** It stays in `tools/`, and the list `loads` is removed, because it
    found no true case in four projects. An effect that runs on import is now a
    known miss of the control project.

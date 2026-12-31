@@ -149,7 +149,7 @@ Deno.test("gate integrity: project coverage and strict CLI in a tree without Git
       const path of [
         runner,
         "tools/project_inventory.ts",
-        "tools/project_facts.ts",
+        "src/project_facts.ts",
         "tests/example_expectations.ts",
         "src/layer.ts",
         "src/rules/require_ignore_reason.ts",
@@ -242,9 +242,9 @@ Deno.test("gate integrity: project coverage and strict CLI in a tree without Git
       assertEquals(result.code, 1, result.text);
       assertStringIncludes(
         result.text,
-        "deno.json: expected lint to check 4 files.",
+        "deno.json: expected lint to check 5 files.",
       );
-      assertStringIncludes(result.text, "Checked 3 files");
+      assertStringIncludes(result.text, "Checked 4 files");
     });
 
     await test.step("detects a config without the Light FP plugin", async () => {

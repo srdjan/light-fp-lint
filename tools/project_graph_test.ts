@@ -7,7 +7,7 @@ import {
   type ImportTarget,
   type Project,
   readProject,
-} from "./project_facts.ts";
+} from "../src/project.ts";
 import { projectFiles } from "./project_inventory.ts";
 
 // A strict file takes runtime values only from checked strict files and from

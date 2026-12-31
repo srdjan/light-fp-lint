@@ -1,29 +1,47 @@
-// @light-fp adapter
+// @light-fp adapter -- the reader needs the file system and `deno info`.
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { type Layer, layerOf, toPosix } from "../src/layer.ts";
+import { type Layer, layerOf, toPosix } from "./layer.ts";
 
+/** A value, or the text of an error. */
 export type Result<T> =
   | { readonly _tag: "Ok"; readonly value: T }
   | { readonly _tag: "Err"; readonly error: string };
 
+/**
+ * What an import resolves to. A `File` has its real path relative to the root,
+ * also when an alias, a link, or other letter case hides it. A `Package` has its
+ * resolved name without a version, such as `npm:ts-pattern` or `node:fs`. A
+ * missing file is `Unresolved`. `Computed` is an `import()` whose argument is
+ * not a constant text.
+ */
 export type ImportTarget =
   | { readonly _tag: "File"; readonly path: string }
   | { readonly _tag: "Package"; readonly name: string }
   | { readonly _tag: "Unresolved"; readonly reason: string }
   | { readonly _tag: "Computed" };
 
+/**
+ * One import, re-export, `import()`, or `import("x").T` in a source file. For a
+ * computed import, `specifier` is the source text of the argument.
+ */
 export type ImportEdge = {
   readonly from: string;
   readonly specifier: string;
-  /** `data` loads a file as JSON, text, or bytes, and runs no code. */
+  /**
+   * `inline-type` has a `type` keyword on each specifier. With the compiler
+   * option `verbatimModuleSyntax`, it still loads the module. `data` has an
+   * import attribute, so it loads JSON, text, or bytes and runs no code.
+   */
   readonly kind: "value" | "type" | "inline-type" | "data";
   readonly dynamic: boolean;
   readonly to: ImportTarget;
 };
 
+/** A source file, with its POSIX path relative to the root. */
 export type ProjectFile = { readonly path: string; readonly layer: Layer };
 
+/** The facts of a project. `root` is its real path. */
 export type Project = {
   readonly root: string;
   readonly files: readonly ProjectFile[];
@@ -339,9 +357,18 @@ async function configFile(root: string): Promise<Result<string>> {
   return err(`No deno.json or deno.jsonc in ${root}`);
 }
 
-// The edges do not show these forms: `new Worker(new URL(...))`,
-// `import.meta.resolve(...)`, `require(...)`, `/// <reference>`, and
-// `@ts-types`.
+/**
+ * Read the source files and the resolved imports of the project at `root`,
+ * which holds its `deno.json` or `deno.jsonc`. Each entry of `sources` is a
+ * file or a directory relative to `root`.
+ *
+ * The result is an `Err` when an entry gives no source file, when a file does
+ * not parse, when a source is a symbolic link, or when `deno info` fails. An
+ * empty result can therefore not pass as a clean project.
+ *
+ * The edges do not show `new Worker(new URL(...))`, `import.meta.resolve(...)`,
+ * `require(...)`, `/// <reference>`, and `@ts-types`.
+ */
 export async function readProject(options: {
   readonly root: string | URL;
   readonly sources: readonly string[];

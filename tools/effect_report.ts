@@ -1,7 +1,7 @@
 // @light-fp adapter
 // A test file because Deno.lint.runPlugin works only inside `deno test`.
 import { effectReach } from "./effect_reach.ts";
-import { readProject } from "./project_facts.ts";
+import { readProject } from "../src/project.ts";
 
 Deno.test("report:effects", async () => {
   const [root, ...sources] = Deno.args;

@@ -3,7 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { type Layer, layerOf, readPragma, toPosix } from "../src/layer.ts";
 import { requireIgnoreReason } from "../src/rules/require_ignore_reason.ts";
 import { expectedExampleDiagnostics } from "../tests/example_expectations.ts";
-import { sourceFilesUnder } from "./project_facts.ts";
+import { sourceFilesUnder } from "../src/project_facts.ts";
 
 async function filesUnder(directory: string): Promise<readonly string[]> {
   const files = await sourceFilesUnder(directory);

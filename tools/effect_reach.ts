@@ -5,7 +5,7 @@ import {
   isHostModule,
   noAmbientEffects,
 } from "../src/rules/ambient_effects.ts";
-import type { ImportTarget, Project, Result } from "./project_facts.ts";
+import type { ImportTarget, Project, Result } from "../src/project.ts";
 
 export type EffectReport = {
   readonly crossings: readonly {

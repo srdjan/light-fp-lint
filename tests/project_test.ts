@@ -5,7 +5,7 @@ import {
   type ImportEdge,
   type ImportTarget,
   readProject,
-} from "./project_facts.ts";
+} from "../src/project.ts";
 
 async function withFiles(
   files: Readonly<Record<string, string>>,

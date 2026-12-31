@@ -16,6 +16,7 @@ construct, taken from the zts-model-1 TypeScript profile.
 - [Project checks](#project-checks)
 - [Local pre-commit hook](#local-pre-commit-hook)
 - [Agent integration](#agent-integration)
+- [Project facts](#project-facts)
 - [Layers](#layers)
 - [Rules](#rules)
 - [Restriction rules](#restriction-rules)
@@ -163,28 +164,15 @@ compiler reject a newly unhandled variant.
 This repository runs the following checks with an explicit config for each
 scope. The example inventory records intentional violations separately.
 
-| Task                            | Scope and check                                                                                                                                           |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deno task check:coverage`      | Classify source and example files. Reject blanket Light FP ignores. Run CLI lint on the positive example inventory.                                       |
-| `deno task check:strict`        | Type-check the same positive example files with `examples/deno.json`.                                                                                     |
-| `deno task check:project-graph` | Run coverage, test the project facts, then check example runtime imports. Report edges from domain or prelude modules to adapters or unapproved packages. |
+| Task                            | Scope and check                                                                                                                   |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task check:coverage`      | Classify source and example files. Reject blanket Light FP ignores. Run CLI lint on the positive example inventory.               |
+| `deno task check:strict`        | Type-check the same positive example files with `examples/deno.json`.                                                             |
+| `deno task check:project-graph` | Run coverage, then check example runtime imports. Report edges from domain or prelude modules to adapters or unapproved packages. |
 
 The checkout pre-commit hook runs full staged CI, including coverage and the
 strict example profile. The installed Git hook and Codex Stop hook run lint. Run
 the graph task explicitly when changing dependency boundaries.
-
-For another Deno project, use `tools/project_facts.ts` and
-`tools/project_graph_test.ts` as working references. Give `readProject` the
-directory that contains `deno.json` or `deno.jsonc`, and the source files or
-directories. It returns the layer of each file and the target of each import.
-Write your policy as a function over this result, with an allowlist of package
-names such as `node:path` or `npm:ts-pattern`.
-
-The resolver uses the project's frozen lockfile policy. Call `readProject` from
-a `deno test` task, because it uses `Deno.lint.runPlugin`. Measure the check on
-the intended scope before you enable it in CI. The check follows declared
-imports. Callback effects and trusted package behavior require separate
-evidence.
 
 Run `deno task report:effects <project> <source>...` in this repository to
 report effect reach. The report shows where a `domain` or `prelude` file refers
@@ -200,6 +188,59 @@ a stored one. The adapter in `examples/src/adapters/managed_effect.ts` executes
 the insert and converts a driver rejection to a tagged `Result`. Run
 `deno test -A tests/example_behavior_test.ts` to check the transition and the
 adapter separately.
+
+## Project facts
+
+A lint rule sees one file. For a rule about the imports of a whole project, use
+the export `@srdjan/light-fp-lint/project`. `readProject` returns the layer of
+each source file and the resolved target of each import. A rule is a plain
+function over these facts:
+
+```ts
+import { readProject } from "jsr:@srdjan/light-fp-lint/project";
+
+Deno.test("the engine imports only the engine", async () => {
+  const project = await readProject({
+    root: new URL("../", import.meta.url),
+    sources: ["src/"],
+  });
+  if (project._tag === "Err") throw new Error(project.error);
+  const broken = project.value.edges.filter(({ from, to }) =>
+    from.startsWith("src/engine/") &&
+    !(to._tag === "File" && to.path.startsWith("src/engine/"))
+  );
+  if (broken.length > 0) throw new Error(JSON.stringify(broken, null, 2));
+});
+```
+
+Run it with `deno test --allow-read --allow-write --allow-run=deno`. It works
+only inside `deno test`, because it uses `Deno.lint.runPlugin`. The write
+permission is for one temporary file, and `deno info` resolves the imports with
+the frozen lock file of the project.
+
+Each edge has `from`, `specifier`, `kind`, `dynamic`, and `to`.
+
+| `to`         | Meaning                                                                          |
+| ------------ | -------------------------------------------------------------------------------- |
+| `File`       | The real path relative to the root. An alias or a symbolic link cannot hide it.  |
+| `Package`    | The resolved name without a version, such as `npm:ts-pattern` or `node:fs`.      |
+| `Unresolved` | A missing file or an unknown name. A rule must refuse it or accept it by choice. |
+| `Computed`   | An `import()` whose argument is not a constant text.                             |
+
+| `kind`        | Meaning                                                                     |
+| ------------- | --------------------------------------------------------------------------- |
+| `value`       | The import loads the module.                                                |
+| `type`        | `import type`, `export type`, or `import("x").T`.                           |
+| `inline-type` | Each specifier has a `type` keyword. `verbatimModuleSyntax` still loads it. |
+| `data`        | The import has an attribute, such as `with { type: "json" }`.               |
+
+A rule names a package by its resolved name and not by its alias in `deno.json`.
+The result is an `Err` when a source entry matches no file, or when a file does
+not parse. A mistake in `sources` can therefore not pass as a clean project.
+
+The edges do not show `new Worker(new URL(...))`, `import.meta.resolve(...)`,
+`require(...)`, `/// <reference>`, and `@ts-types`. For a policy on layers, see
+`tools/project_graph_test.ts` in the repository.
 
 ## Layers
 
@@ -984,7 +1025,8 @@ plugins. It returns a fixed message on failure.
 These limits are measured against the current implementation:
 
 - **The linter has no type information.** Every rule decides from one file's AST
-  plus its filename. There is no cross-file resolution.
+  plus its filename. There is no cross-file resolution in a rule. For rules
+  about the imports of a project, see [Project facts](#project-facts).
 - **Imported effects are invisible unless the local specifier names an adapter
   boundary.** Wrapping `fetch` in `../ports/http.ts` and importing that helper
   is silent. `layer-boundary` reports exact `adapters`, `adapter`, `infra`,

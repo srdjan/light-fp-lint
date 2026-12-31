@@ -39,6 +39,7 @@ Deno.test("package: deno.json is the single package authority", async () => {
   assertEquals(config.exports, {
     ".": "./src/mod.ts",
     "./hook": "./src/cli/hook.ts",
+    "./project": "./src/project.ts",
   });
   assertEquals(config.publish.include, [
     "src",
@@ -191,9 +192,13 @@ Deno.test("package: a project with stricter type options can import the source",
     );
     await Deno.writeTextFile(
       join(project, "main.ts"),
-      `import plugin from ${
-        JSON.stringify(join(root, "src", "mod.ts"))
-      };\nconsole.log(plugin.name);\n`,
+      [
+        `import plugin from ${JSON.stringify(join(root, "src", "mod.ts"))};`,
+        `import { readProject } from ${
+          JSON.stringify(join(root, "src", "project.ts"))
+        };`,
+        "console.log(plugin.name, readProject);\n",
+      ].join("\n"),
     );
     const { code, stderr } = await new Deno.Command(Deno.execPath(), {
       args: ["check", "main.ts"],
