@@ -354,3 +354,55 @@ The user approved four changes:
 3. **`metadoor`.** `answerStudioQuestion` takes the edit ID as a parameter.
 4. **Finding 14.** `no-ambient-effects` reports only the effect members that an
    object pattern takes.
+
+## Classification of E1 crossings on 2026-12-31
+
+After `answerStudioQuestion` moved its edit ID to a parameter, `metadoor.txt`
+reports 47 crossings. All 60 crossings across `metadoor`, `nextreg-demo`, and
+`preferans` were inspected against live source files:
+
+| Project        | Crossings | Defects | Accepted | Breakdown                                                                                                                         |
+| -------------- | --------: | ------: | -------: | --------------------------------------------------------------------------------------------------------------------------------- |
+| `metadoor`     |        47 |      19 |       28 | Defects: 13 domain/DI leaks, 6 ambient-clock (`new Date()`) leaks. Accepted: 2 excluded demo, 13 pure adapters, 13 I/O workflows. |
+| `nextreg-demo` |        11 |       0 |       11 | 2 `infrastructure/persistence/` KV adapters (`node:timers`); 9 helpers under `tests/` outside `domain/` and `application/`.       |
+| `preferans`    |         2 |       0 |        2 | `tests/route_http.ts` test helper wrapping `http/router.ts` (`loadAssets`, `routeHttp`).                                          |
+| `bassmate`     |         0 |       0 |        0 | Does not use Light FP layers (0 crossings).                                                                                       |
+
+- **`metadoor` defects (19 across 13 files).**
+  - _6 ambient-clock leaks:_ `analyze_evidence.ts:61`,
+    `create_from_starter.ts:118`, `run_generation.ts:208,229`, and
+    `run_studio.ts:357` already take `nowIso: string` yet drop it inside
+    `persistWorkspaceFilesUnlocked`, `recordWorkspaceEvidence`, or
+    `replaceWorkspaceEvidence` (even though `publishRevisionEvidence` already
+    accepts `now?: () => string`); `scaffold_write.ts:38` stamps
+    `new Date().toISOString()` in `writeCodegenManifest`.
+  - _3 explicit `packages/ui/domain/` leaks:_ `proof/checks.ts:493,509` read and
+    replay proof artifacts directly from disk; `studio/build_report.ts:72`
+    injects `effectsForRoot` for writes but reads directly with
+    `Deno.readTextFile`.
+  - _10 domain / incomplete-DI leaks:_ `preview.ts:403,414,666` (dynamic
+    `import()`, `Deno.readTextFile`, `Deno.readDir` in an 831-line planner),
+    `generation.ts:96,101` (bypasses `WorkspaceGenerationCaps`),
+    `scaffold_to_disk.ts:56` (`installVendorScripts` emits `console.warn` and
+    defaults `readImpl` to `Deno.readTextFile`), `effect_evidence.ts:170,171`
+    (disk reads inside pure chain folding), `sign_workspace_proof.ts:63`
+    (adapter wiring co-located with pure `constructSignedWorkspaceProof`), and
+    `packages/semir/src/smt/check.ts:80` (hardcoded `runZ3` with no solver port
+    or adapter header).
+- **`metadoor` accepted cases (28 across 11 files).** 2 in
+  `apps/governed-demo/auth-demo.ts` (excluded from `metadoor/deno.json` lint),
+  13 in 5 pure adapter/loader files missing `// @light-fp adapter`
+  (`effects_at.ts`, `inbox_load.ts`, `reconcile_trace.ts`, `seal_permit.ts`,
+  `scaffold_write.ts:31`), and 13 disk/lock calls in 5 workspace I/O
+  orchestrators (`canonical_reconcile.ts`, `analyze_evidence.ts`,
+  `create_from_starter.ts`, `run_generation.ts`, `run_studio.ts`) kept strict to
+  retain syntax rules.
+- **`nextreg-demo` and `preferans` (13 of 13 accepted).** Both have zero
+  crossings in enforced domain or application directories. Eleven of the 13 are
+  non-`*_test.ts` helper files under `tests/`, and two are KV persistence
+  adapters under `nextreg-demo/infrastructure/persistence/` (note also
+  `tests/e2e/browser-errors.ts:30` imports only the pure `STATUS_CODES` table
+  from `node:http`).
+- **U4 verdict.** The `metadoor` classification gate is closed. Only one project
+  (`metadoor`) produced defects calling for code changes, so E1 does not yet
+  meet the second-project bar for publishing and remains in `tools/`.
