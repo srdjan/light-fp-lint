@@ -270,3 +270,22 @@ move the version pin in the skills.
 - **Expected:** inspect computed string-literal keys while ignoring computed
   identifiers, and exempt top-level ambient `declare` declarations (while
   continuing to check non-ambient function overloads).
+
+### 14. `no-ambient-effects` reports pure members that a pattern takes from `Math`
+
+- **Status:** `proposed`
+- **Seen:** 2026-12-31, private project C (0.17.0), in a trial. The project does
+  not use the plugin. Two modules take functions such as `max` and `sin` from
+  `Math`.
+- **Observed:** the rule reports the first line, but not the second line:
+
+  ```ts
+  export const { max, min } = Math;
+  export const top = Math.max;
+  ```
+
+  The report is the same for `const { UTC } = Date`. The rule looks only at the
+  object, because `const m = Math` gives access to `random`.
+- **Expected:** for a pattern with only static keys and no rest element, report
+  only the members that are effects, such as `random` and `now`. Continue to
+  report a rest element and a computed key.
