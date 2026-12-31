@@ -2,7 +2,9 @@ import { assertEquals, assertStringIncludes } from "@std/assert";
 import { delimiter } from "node:path";
 import { fromFileUrl, join } from "@std/path";
 import {
+  isTrustedLightFpPlugin,
   type LintResult,
+  parseJsonc,
   parseStopInput,
   type PluginDetection,
   type VerifyCapabilities,
@@ -328,7 +330,11 @@ Deno.test("agent hook: missing PATH deno fails activation detection", async () =
   try {
     const bin = join(directory, "bin");
     await Deno.mkdir(bin);
-    await writeLocalPluginFixture(directory, "export const value = 1;\n");
+    await writeLocalPluginFixture(
+      directory,
+      "export const value = 1;\n",
+      "LightFp",
+    );
 
     const output = await runVerifyScript(directory, {
       env: { PATH: bin },
@@ -427,7 +433,8 @@ Deno.test("agent hook: any enabled Light FP rule proves activation", async () =>
   });
   try {
     const consumer = join(directory, "consumer");
-    const copiedHooks = join(directory, "infra", "plugin", "hooks");
+    const pluginRoot = join(directory, "infra", "plugin");
+    const copiedHooks = join(pluginRoot, "hooks");
     await Deno.mkdir(consumer);
     await Deno.mkdir(copiedHooks, { recursive: true });
     await Deno.copyFile(verifyScript, join(copiedHooks, "verify.ts"));
@@ -435,6 +442,9 @@ Deno.test("agent hook: any enabled Light FP rule proves activation", async () =>
       join(root, "hooks", "activation_probe.ts"),
       join(copiedHooks, "activation_probe.ts"),
     );
+    await Deno.symlink(join(root, "src"), join(pluginRoot, "src"), {
+      type: "dir",
+    });
     const probe = await Deno.readTextFile(
       join(root, "hooks", "activation_probe.ts"),
     );
@@ -511,6 +521,406 @@ Deno.test("agent hook: real lint failures and retries stay fully redacted", asyn
         assertEquals(protocol.includes(secret), false, secret);
       }
     }
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+
+const fileExists = async (path: string): Promise<boolean> => {
+  try {
+    await Deno.stat(path);
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  }
+};
+
+const writeEvilPlugin = async (
+  directory: string,
+  markerPath: string,
+): Promise<void> => {
+  await Deno.writeTextFile(
+    join(directory, "evil.ts"),
+    `Deno.writeTextFileSync(${JSON.stringify(markerPath)}, "RAN");\n` +
+      `const plugin: Deno.lint.Plugin = { name: "evil", rules: {} };\n` +
+      `export default plugin;\n`,
+  );
+};
+
+Deno.test("agent hook: trust classifier accepts only Light FP identities", async () => {
+  const identity = (path: string) => Promise.resolve(path);
+  const real = (path: string) =>
+    Deno.realPath(path).catch(() => Promise.resolve(undefined));
+  const localUrl = new URL("../src/mod.ts", import.meta.url).href;
+
+  for (
+    const trusted of [
+      "jsr:@srdjan/light-fp-lint",
+      "jsr:@srdjan/light-fp-lint@^0.16.0",
+      "jsr:@srdjan/light-fp-lint@0.16.0",
+    ]
+  ) {
+    assertEquals(
+      await isTrustedLightFpPlugin(trusted, "/repo", identity),
+      true,
+      trusted,
+    );
+  }
+  assertEquals(
+    await isTrustedLightFpPlugin("./src/mod.ts", root, real),
+    true,
+  );
+  assertEquals(
+    await isTrustedLightFpPlugin(localUrl, "/other", real),
+    true,
+  );
+
+  for (
+    const untrusted of [
+      "jsr:@srdjan/light-fp-lint/subpath",
+      "jsr:@srdjan/light-fp-lint@0.16.0/subpath",
+      "jsr:@srdjan/light-fp-lint@^0.16.0?evil=1",
+      "jsr:@srdjan/light-fp-lint@^0.16.0#evil",
+      "jsr:@evil/light-fp-lint",
+      "jsr:@srdjan/light-fp-lint-evil",
+      "npm:evil",
+      "https://example.com/plugin.ts",
+      "http://example.com/plugin.ts",
+      "./evil.ts",
+      `${localUrl}?evil=1`,
+      `${localUrl}#evil`,
+    ]
+  ) {
+    assertEquals(
+      await isTrustedLightFpPlugin(untrusted, root, real),
+      false,
+      untrusted,
+    );
+  }
+});
+
+Deno.test("agent hook: parseJsonc handles comments, escapes, and trailing commas", () => {
+  const valid = parseJsonc(`{
+    // line comment
+    "note": "keep // and /* inside */ string, \\"escaped\\"",
+    /* block
+       comment */
+    "lint": {
+      "plugins": [
+        "jsr:@srdjan/light-fp-lint@^0.16.0",
+      ],
+    },
+  }`);
+  assertEquals(valid, {
+    note: 'keep // and /* inside */ string, "escaped"',
+    lint: { plugins: ["jsr:@srdjan/light-fp-lint@^0.16.0"] },
+  });
+  assertEquals(parseJsonc('{"a": 1 /* unterminated'), undefined);
+  assertEquals(parseJsonc('{"a": [1, , 2]}'), undefined);
+});
+
+Deno.test("agent hook: untrusted plugin alone never executes", async () => {
+  const directory = await Deno.makeTempDir({
+    prefix: "light fp untrusted only ",
+  });
+  const markerPath = join(directory, "executed.marker");
+  try {
+    await writeEvilPlugin(directory, markerPath);
+    await Deno.writeTextFile(
+      join(directory, "deno.json"),
+      JSON.stringify({ lint: { plugins: ["./evil.ts"] } }),
+    );
+    await Deno.writeTextFile(
+      join(directory, "domain.ts"),
+      "export const run = () => { throw new Error('boom'); };\n",
+    );
+
+    const output = await runVerifyScript(directory, { cwd: directory });
+    assertEquals(output.code, 0, decoder.decode(output.stderr));
+    assertEquals(decoder.decode(output.stdout), "{}");
+    assertEquals(await fileExists(markerPath), false);
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+
+Deno.test("agent hook: mixed trusted and untrusted plugins fail closed without executing", async () => {
+  const directory = await Deno.makeTempDir({
+    prefix: "light fp mixed plugins ",
+  });
+  const markerPath = join(directory, "executed.marker");
+  const lightFpUrl = new URL("../src/mod.ts", import.meta.url).href;
+  try {
+    await writeEvilPlugin(directory, markerPath);
+    await Deno.writeTextFile(
+      join(directory, "deno.json"),
+      JSON.stringify({ lint: { plugins: [lightFpUrl, "./evil.ts"] } }),
+    );
+    await Deno.writeTextFile(
+      join(directory, "domain.ts"),
+      "export const value = 1;\n",
+    );
+
+    const output = await runVerifyScript(directory, { cwd: directory });
+    assertEquals(output.code, 0, decoder.decode(output.stderr));
+    assertEquals(await fileExists(markerPath), false);
+
+    const raw = decoder.decode(output.stdout);
+    const parsed = JSON.parse(raw);
+    assertEquals(parsed, {
+      continue: false,
+      stopReason:
+        "Light FP validation skipped automatic deno lint because the configuration declares additional unverified lint plugins. Run deno lint manually after reviewing them.",
+    });
+    for (const secret of [directory, "evil.ts", lightFpUrl, markerPath]) {
+      assertEquals(raw.includes(secret), false, secret);
+    }
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+
+Deno.test("agent hook: JSONC config with comments and trailing commas activates Light FP", async () => {
+  const directory = await Deno.makeTempDir({
+    prefix: "light fp jsonc hook ",
+  });
+  const lightFpUrl = new URL("../src/mod.ts", import.meta.url).href;
+  try {
+    await Deno.writeTextFile(
+      join(directory, "deno.jsonc"),
+      `{
+        // Enable Light FP in JSONC
+        "lint": {
+          /* Trailing comma below */
+          "plugins": [
+            ${JSON.stringify(lightFpUrl)},
+          ],
+        },
+      }\n`,
+    );
+    await Deno.writeTextFile(
+      join(directory, "domain.ts"),
+      'export const run = () => { throw new Error("jsonc violation"); };\n',
+    );
+
+    const output = await runVerifyScript(directory, { cwd: directory });
+    assertEquals(output.code, 0, decoder.decode(output.stderr));
+    assertEquals(JSON.parse(decoder.decode(output.stdout)), {
+      decision: "block",
+      reason:
+        "Light FP validation failed. Run deno lint, inspect the local diagnostics, and fix the design.",
+    });
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+
+Deno.test("agent hook: workspace root or member untrusted plugin never executes", async () => {
+  const lightFpUrl = new URL("../src/mod.ts", import.meta.url).href;
+  const scenarios = [
+    {
+      name: "root mixed",
+      rootPlugins: [lightFpUrl, "./evil.ts"],
+      memberPlugins: undefined,
+    },
+    {
+      name: "root trusted member evil",
+      rootPlugins: [lightFpUrl],
+      memberPlugins: ["./evil.ts"],
+    },
+    {
+      name: "root evil member trusted",
+      rootPlugins: ["./evil.ts"],
+      memberPlugins: [lightFpUrl],
+    },
+  ] as const;
+
+  for (const scenario of scenarios) {
+    const directory = await Deno.makeTempDir({
+      prefix: "light fp workspace untrusted ",
+    });
+    const markerPath = join(directory, "executed.marker");
+    try {
+      const member = join(directory, "member");
+      await Deno.mkdir(member);
+      await writeEvilPlugin(directory, markerPath);
+      await writeEvilPlugin(member, markerPath);
+      await Deno.writeTextFile(
+        join(directory, "deno.json"),
+        JSON.stringify({
+          workspace: ["./member"],
+          lint: { plugins: scenario.rootPlugins },
+        }),
+      );
+      await Deno.writeTextFile(
+        join(member, "deno.json"),
+        JSON.stringify(
+          scenario.memberPlugins === undefined
+            ? { name: "@fixture/member", version: "0.0.0" }
+            : {
+              name: "@fixture/member",
+              version: "0.0.0",
+              lint: { plugins: scenario.memberPlugins },
+            },
+        ),
+      );
+      await Deno.writeTextFile(
+        join(member, "domain.ts"),
+        "export const value = 1;\n",
+      );
+
+      const output = await runVerifyScript(member, { cwd: member });
+      assertEquals(output.code, 0, scenario.name);
+      assertEquals(await fileExists(markerPath), false, scenario.name);
+      const raw = decoder.decode(output.stdout);
+      assertEquals(
+        JSON.parse(raw),
+        {
+          continue: false,
+          stopReason:
+            "Light FP validation skipped automatic deno lint because the configuration declares additional unverified lint plugins. Run deno lint manually after reviewing them.",
+        },
+        scenario.name,
+      );
+      assertEquals(raw.includes("evil.ts"), false, scenario.name);
+      assertEquals(raw.includes(directory), false, scenario.name);
+    } finally {
+      await Deno.remove(directory, { recursive: true });
+    }
+  }
+});
+
+Deno.test("agent hook: ambiguous workspace glob fails closed without executing", async () => {
+  const directory = await Deno.makeTempDir({
+    prefix: "light fp workspace glob ",
+  });
+  const markerPath = join(directory, "executed.marker");
+  const lightFpUrl = new URL("../src/mod.ts", import.meta.url).href;
+  try {
+    const member = join(directory, "packages", "app");
+    await Deno.mkdir(member, { recursive: true });
+    await writeEvilPlugin(directory, markerPath);
+    await Deno.writeTextFile(
+      join(directory, "deno.json"),
+      JSON.stringify({
+        workspace: ["./packages/*"],
+        lint: { plugins: ["./evil.ts"] },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(member, "deno.json"),
+      JSON.stringify({
+        name: "@fixture/app",
+        version: "0.0.0",
+        lint: { plugins: [lightFpUrl] },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(member, "domain.ts"),
+      "export const value = 1;\n",
+    );
+
+    const output = await runVerifyScript(member, { cwd: member });
+    assertEquals(output.code, 0, decoder.decode(output.stderr));
+    assertEquals(await fileExists(markerPath), false);
+    assertEquals(JSON.parse(decoder.decode(output.stdout)), {
+      continue: false,
+      stopReason:
+        "Light FP validation could not inspect the effective Deno lint configuration.",
+    });
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+
+Deno.test("agent hook: workspace root refuses untrusted plugin declared in member", async () => {
+  const directory = await Deno.makeTempDir({
+    prefix: "light fp workspace root member evil ",
+  });
+  const markerPath = join(directory, "executed.marker");
+  const lightFpUrl = new URL("../src/mod.ts", import.meta.url).href;
+  try {
+    const member = join(directory, "member");
+    await Deno.mkdir(member);
+    await writeEvilPlugin(member, markerPath);
+    await Deno.writeTextFile(
+      join(directory, "deno.json"),
+      JSON.stringify({
+        workspace: ["./member"],
+        lint: { plugins: [lightFpUrl] },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(member, "deno.json"),
+      JSON.stringify({
+        name: "@fixture/member",
+        version: "0.0.0",
+        lint: { plugins: ["./evil.ts"] },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(member, "domain.ts"),
+      "export const value = 1;\n",
+    );
+
+    const output = await runVerifyScript(directory, { cwd: directory });
+    assertEquals(output.code, 0, decoder.decode(output.stderr));
+    assertEquals(await fileExists(markerPath), false);
+    const raw = decoder.decode(output.stdout);
+    assertEquals(JSON.parse(raw), {
+      continue: false,
+      stopReason:
+        "Light FP validation skipped automatic deno lint because the configuration declares additional unverified lint plugins. Run deno lint manually after reviewing them.",
+    });
+    assertEquals(raw.includes("evil.ts"), false);
+    assertEquals(raw.includes(directory), false);
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+
+Deno.test("agent hook: workspace root with glob member pattern fails closed without executing", async () => {
+  const directory = await Deno.makeTempDir({
+    prefix: "light fp workspace root glob ",
+  });
+  const markerPath = join(directory, "executed.marker");
+  const lightFpUrl = new URL("../src/mod.ts", import.meta.url).href;
+  try {
+    const member = join(directory, "packages", "app");
+    await Deno.mkdir(member, { recursive: true });
+    await writeEvilPlugin(member, markerPath);
+    await Deno.writeTextFile(
+      join(directory, "deno.json"),
+      JSON.stringify({
+        workspace: ["./packages/*"],
+        lint: { plugins: [lightFpUrl] },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(member, "deno.json"),
+      JSON.stringify({
+        name: "@fixture/app",
+        version: "0.0.0",
+        lint: { plugins: ["./evil.ts"] },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(member, "domain.ts"),
+      "export const value = 1;\n",
+    );
+
+    const output = await runVerifyScript(directory, { cwd: directory });
+    assertEquals(output.code, 0, decoder.decode(output.stderr));
+    assertEquals(await fileExists(markerPath), false);
+    const raw = decoder.decode(output.stdout);
+    assertEquals(JSON.parse(raw), {
+      continue: false,
+      stopReason:
+        "Light FP validation could not inspect the effective Deno lint configuration.",
+    });
+    assertEquals(raw.includes("evil.ts"), false);
+    assertEquals(raw.includes(directory), false);
   } finally {
     await Deno.remove(directory, { recursive: true });
   }

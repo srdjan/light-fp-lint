@@ -964,8 +964,10 @@ $ codex plugin marketplace remove light-fp-local
 Review `hooks/hooks.json` and `hooks/verify.ts` before enabling the plugin.
 Plugin hooks are untrusted local commands until the user reviews them. Use
 `/hooks` to complete that trust review, then start a new session. The Stop hook
-uses the nearest effective Deno lint configuration. It runs `deno lint` if that
-configuration enables the plugin. It returns a fixed message on failure.
+uses the nearest effective Deno lint configuration. It inspects `deno.json` or
+`deno.jsonc` statically first and runs `deno lint` only when effective
+`lint.plugins` names trusted Light FP entries with no additional unverified
+plugins. It returns a fixed message on failure.
 
 ## Limits
 

@@ -14,7 +14,7 @@ maintains the index.
 | Plan                                                        | Title                                                                                | Priority | Effort | Depends on | Status |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------- | ------ | ---------- | ------ |
 | [001](001-fix-project-graph-baseline.md)                    | Fix broken `check:project-graph` baseline and wire it into CI                        | P1       | S      | -          | DONE   |
-| [002](002-stop-hook-static-config-prefilter.md)             | Pre-filter `deno.json` lint plugins statically in Codex Stop hook                    | P1       | M      | 001        | TODO   |
+| [002](002-stop-hook-static-config-prefilter.md)             | Pre-filter `deno.json` lint plugins statically in Codex Stop hook                    | P1       | M      | 001        | DONE   |
 | [003](003-exclude-ambient-declare-from-scope-bindings.md)   | Exclude ambient `declare` bindings from scope analysis in `src/ast.ts`               | P1       | S      | -          | DONE   |
 | [004](004-catch-triple-slash-and-jsdoc-ts-suppressions.md)  | Catch triple-slash and JSDoc `@ts-*` suppressions in `no-unsafe-cast`                | P1       | S      | -          | DONE   |
 | [005](005-normalize-layer-boundary-specifiers.md)           | Normalize percent-encoding and case in `src/layer.ts`                                | P1       | S      | -          | DONE   |
