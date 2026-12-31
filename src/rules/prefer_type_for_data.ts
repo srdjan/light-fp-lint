@@ -47,6 +47,18 @@ export const preferTypeForData: Deno.lint.Rule = {
           return;
         }
 
+        // TypeScript forbids `export default type`, so report default-exported
+        // interfaces without offering a syntactically invalid rewrite.
+        if (node.parent.type === "ExportDefaultDeclaration") {
+          context.report({
+            node: node.id,
+            message: "An interface holding data should be a type.",
+            hint:
+              "Export a named `type` alias instead; TypeScript does not allow `export default type`.",
+          });
+          return;
+        }
+
         context.report({
           node: node.id,
           message: "An interface holding data should be a type.",
@@ -57,12 +69,17 @@ export const preferTypeForData: Deno.lint.Rule = {
             const opening = node.body.range[0] - node.range[0];
             // `interface Name<T> {` becomes `type Name<T> = {`, and the
             // declaration gains the trailing semicolon a type alias needs.
-            const head = text.slice(0, opening).replace(
+            const beforeBody = text.slice(0, opening).replace(
               /^interface\s+/,
               "type ",
-            ).trimEnd();
+            );
+            const head = beforeBody.trimEnd();
+            const trailing = beforeBody.slice(head.length);
+            const separator = /[\r\n\u2028\u2029]/.test(trailing)
+              ? `${trailing}= `
+              : " = ";
             const body = text.slice(opening);
-            return fixer.replaceText(node, `${head} = ${body};`);
+            return fixer.replaceText(node, `${head}${separator}${body};`);
           },
         });
       },

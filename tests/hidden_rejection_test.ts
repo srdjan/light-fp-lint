@@ -132,4 +132,100 @@ check("no-hidden-rejection", [
     filename: ADAPTER,
     expect: fires("no-hidden-rejection"),
   },
+  {
+    name: "an optional host chain outside a try",
+    source: reader(`const text = await Deno?.readTextFile(path);\n${OK}`),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a host await wrapped in as",
+    source: reader(
+      `const text = await (fetch(path) as Promise<Response>);\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a host await wrapped in satisfies",
+    source: reader(
+      `const text = await (fetch(path) satisfies Promise<Response>);\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a host await wrapped in an angle-bracket type assertion",
+    source: reader(
+      `const text = await (<Promise<Response>>fetch(path));\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a host await with a non-null assertion",
+    source: reader(`const text = await fetch(path)!;\n${OK}`),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a host await with nested wrappers",
+    source: reader(`const text = await (Deno?.readTextFile(path)!);\n${OK}`),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a catch followed by a one-arg then can still reject",
+    source: reader(
+      `const text = await fetch(path).catch(fallback).then((r) => r.json());\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a two-arg then followed by a one-arg then can still reject",
+    source: reader(
+      `const text = await fetch(path).then(ok, err).then((r) => r.json());\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a for-await over a wrapped host stream",
+    source: reader(
+      `const names: string[] = [];\nfor await (const entry of Deno?.readDir(path)!) names.push(entry.name);\nreturn { _tag: "Ok", value: names.join() };`,
+    ),
+    filename: ADAPTER,
+    expect: fires("no-hidden-rejection"),
+  },
+  {
+    name: "a handled rejection wrapped in as is fine",
+    source: reader(
+      `const text = await (fetch(path).catch(() => null) as Promise<Response | null>);\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "an optional catch at the outermost call is fine",
+    source: reader(
+      `const text = await Deno.readTextFile(path)?.catch(() => "");\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "a catch followed by a two-arg then handles rejection",
+    source: reader(
+      `const text = await fetch(path).catch(fallback).then(ok, err);\n${OK}`,
+    ),
+    filename: ADAPTER,
+    expect: silent,
+  },
+  {
+    name: "a non-null assertion inside a chain handled by catch is fine",
+    source: reader(`const text = await fetch(path)!.catch(() => null);\n${OK}`),
+    filename: ADAPTER,
+    expect: silent,
+  },
 ]);

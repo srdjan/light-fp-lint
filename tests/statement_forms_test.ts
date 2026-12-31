@@ -76,6 +76,43 @@ check("statement-forms", [
     expect: fires("statement-forms"),
   },
   {
+    name: "a returning switch case with continue inside a nested loop",
+    source:
+      `function f(x: number, ys: readonly number[]): number { switch (x) { case 1: for (const y of ys) { if (y === 0) continue; } return 1; default: return 2; } }`,
+    expect: silent,
+  },
+  {
+    name: "a returning switch case with break inside a nested loop",
+    source:
+      `function f(x: number, ys: readonly number[]): number { switch (x) { case 1: for (const y of ys) { if (y === 0) break; } return 1; default: return 2; } }`,
+    expect: silent,
+  },
+  {
+    name:
+      "a returning switch case with a nested function looping with break and continue",
+    source:
+      `function f(x: number, ys: readonly number[]): number { switch (x) { case 1: { const helper = (): void => { for (const y of ys) { if (y === 0) break; if (y === 1) continue; } }; helper(); return 1; } default: return 2; } }`,
+    expect: silent,
+  },
+  {
+    name: "an inner switch break reports only the inner switch",
+    source:
+      `function f(x: number, y: number): number { switch (x) { case 1: switch (y) { case 2: break; } return 1; default: return 2; } }`,
+    expect: fires("statement-forms", 1),
+  },
+  {
+    name: "an inner switch continue escapes both nested switches",
+    source:
+      `function f(zs: readonly number[], x: number, y: number): number { for (const z of zs) { switch (x) { case 1: switch (y) { case 2: continue; } return 1; default: return 2; } } return 3; }`,
+    expect: fires("statement-forms", 2),
+  },
+  {
+    name: "a labeled break inside a nested loop escapes the enclosing switch",
+    source:
+      `function f(zs: readonly number[], ys: readonly number[], x: number): number { outer: for (const z of zs) { switch (x) { case 1: for (const y of ys) { break outer; } return 1; default: return 2; } } return 3; }`,
+    expect: fires("statement-forms", 2),
+  },
+  {
     name: "an assignment-driven fallthrough switch",
     source:
       `function f(x: number): number { let result = 0; switch (x) { case 1: result = 1; default: result = 2; } return result; }`,
@@ -200,6 +237,30 @@ check("statement-forms", [
     name: "a mutating call on a member chain that is iterated",
     source:
       `function f(state: State): void { for (const x of state.items) { state.items.splice(0, 1); } }`,
+    expect: fires("statement-forms"),
+  },
+  {
+    name: "a mutating call on a multiline member chain",
+    source:
+      `function f(state: State): void { for (const x of state.items) { state\n  .items.push(x); } }`,
+    expect: fires("statement-forms"),
+  },
+  {
+    name: "a mutating call on a single-line chain iterated via multiline chain",
+    source:
+      `function f(state: State): void { for (const x of state\n  .items) { state.items.push(x); } }`,
+    expect: fires("statement-forms"),
+  },
+  {
+    name: "an index write on a member chain containing a comment",
+    source:
+      `function f(state: State): void { for (const x of state.items) { state /* note */ .items[0] = x; } }`,
+    expect: fires("statement-forms"),
+  },
+  {
+    name: "a mutating call through a multiline alias chain",
+    source:
+      `function f(state: State): void { const s = state;\nconst xs = s\n  .items;\nfor (const x of state.items) { xs.push(x); } }`,
     expect: fires("statement-forms"),
   },
   {

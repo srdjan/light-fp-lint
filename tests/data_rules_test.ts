@@ -346,6 +346,19 @@ Deno.test("prefer-type-for-data: an extending interface reports without a fix", 
   assertEquals(offersFix, false);
 });
 
+Deno.test("prefer-type-for-data: export default interface reports without a fix", () => {
+  // TypeScript forbids `export default type`, so the rule must report without
+  // offering a rewrite that would produce invalid syntax.
+  const found = diagnosticsFor(
+    "prefer-type-for-data",
+    `export default interface User { readonly name: string }`,
+  );
+  assertEquals(found.length, 1);
+  const { fix } = found[0];
+  const offersFix = Array.isArray(fix) ? fix.length > 0 : fix !== undefined;
+  assertEquals(offersFix, false);
+});
+
 Deno.test("no-oo: ambient classes stay silent", () => {
   const declarations = [
     `declare class External { value: string }`,

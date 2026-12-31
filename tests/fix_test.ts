@@ -261,6 +261,24 @@ assertFix(
 );
 
 assertFix(
+  "a line comment before `{` keeps its newline in the interface rewrite",
+  `interface Bar // note\n{\n  readonly x: number;\n}`,
+  `type Bar // note\n= {\n  readonly x: number;\n};`,
+);
+
+assertFix(
+  "an indented newline after a line comment stays before `=`",
+  `interface Bar<T> // note\n  {\n  readonly x: T;\n}`,
+  `type Bar<T> // note\n  = {\n  readonly x: T;\n};`,
+);
+
+assertFix(
+  "a block comment before `{` keeps a single space before `=`",
+  `interface Bar /* block */ {\n  readonly x: number;\n}`,
+  `type Bar /* block */ = {\n  readonly x: number;\n};`,
+);
+
+assertFix(
   "declare interfaces stay unchanged",
   `declare interface Ambient { value: string }`,
   `declare interface Ambient { value: string }`,
@@ -378,6 +396,73 @@ export type Optional = readonly [(readonly string[])?, (readonly string[])?, (re
       check.success,
       true,
       new TextDecoder().decode(check.stderr),
+    );
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+
+Deno.test("fix: real CLI handles comments before `{` and export default interface", async () => {
+  const directory = await Deno.makeTempDir({ prefix: "light-fp-fix-" });
+  const commentedPath = `${directory}/commented.ts`;
+  const defaultPath = `${directory}/default.ts`;
+  const config = new URL("../deno.json", import.meta.url).pathname;
+  const commentedSource =
+    `export interface Bar // note\n{\n  readonly x: number;\n}\n`;
+  const defaultSource =
+    `export default interface Foo {\n  readonly x: number;\n}\n`;
+  try {
+    await Deno.writeTextFile(commentedPath, commentedSource);
+    const commentedLint = await new Deno.Command(Deno.execPath(), {
+      args: ["lint", "--fix", "--config", config, commentedPath],
+      stderr: "piped",
+      stdout: "piped",
+    }).output();
+    const commentedStderr = new TextDecoder().decode(commentedLint.stderr);
+    assertEquals(commentedLint.success, true, commentedStderr);
+    assertEquals(
+      await Deno.readTextFile(commentedPath),
+      `export type Bar // note\n= {\n  readonly x: number;\n};\n`,
+    );
+    const commentedCheck = await new Deno.Command(Deno.execPath(), {
+      args: ["check", "--no-lock", "--no-config", commentedPath],
+      stderr: "piped",
+      stdout: "piped",
+    }).output();
+    assertEquals(
+      commentedCheck.success,
+      true,
+      new TextDecoder().decode(commentedCheck.stderr),
+    );
+
+    await Deno.writeTextFile(defaultPath, defaultSource);
+    const defaultLint = await new Deno.Command(Deno.execPath(), {
+      args: ["lint", "--fix", "--config", config, defaultPath],
+      stderr: "piped",
+      stdout: "piped",
+    }).output();
+    const defaultStderr = new TextDecoder().decode(defaultLint.stderr);
+    assertEquals(
+      defaultStderr.includes("caused a syntax error"),
+      false,
+      defaultStderr,
+    );
+    assertEquals(
+      defaultStderr.includes("maximum number of fix iterations"),
+      false,
+      defaultStderr,
+    );
+    assertStringIncludes(defaultStderr, "prefer-type-for-data");
+    assertEquals(await Deno.readTextFile(defaultPath), defaultSource);
+    const defaultCheck = await new Deno.Command(Deno.execPath(), {
+      args: ["check", "--no-lock", "--no-config", defaultPath],
+      stderr: "piped",
+      stdout: "piped",
+    }).output();
+    assertEquals(
+      defaultCheck.success,
+      true,
+      new TextDecoder().decode(defaultCheck.stderr),
     );
   } finally {
     await Deno.remove(directory, { recursive: true });

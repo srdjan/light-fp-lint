@@ -4,7 +4,6 @@ import {
   bindingOf,
   childValuesOf,
   isNode,
-  isReadChain,
   memberName,
   rootOf,
   type SyntaxNode,
@@ -43,13 +42,55 @@ const samePlace = (a: Place | undefined, b: Place): boolean =>
 /** Alias hops followed before the rule stops, so a cycle of names ends. */
 const MAX_ALIAS_HOPS = 8;
 
-const containsJump = (value: unknown): boolean => {
-  if (Array.isArray(value)) return value.some(containsJump);
-  if (!isNode(value)) return false;
-  if (value.type === "BreakStatement" || value.type === "ContinueStatement") {
-    return true;
+const JUMP_BOUNDARIES = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "StaticBlock",
+]);
+
+const LOOP_STATEMENTS = new Set([
+  "ForOfStatement",
+  "ForStatement",
+  "ForInStatement",
+  "WhileStatement",
+  "DoWhileStatement",
+]);
+
+const containsEscapingJump = (
+  value: unknown,
+  inNestedLoop: boolean,
+  inNestedSwitch: boolean,
+): boolean => {
+  if (Array.isArray(value)) {
+    return value.some((item) =>
+      containsEscapingJump(item, inNestedLoop, inNestedSwitch)
+    );
   }
-  return childValuesOf(value).some(containsJump);
+  if (!isNode(value) || JUMP_BOUNDARIES.has(value.type)) return false;
+  if (value.type === "BreakStatement") {
+    return value.label !== null || (!inNestedLoop && !inNestedSwitch);
+  }
+  if (value.type === "ContinueStatement") {
+    return value.label !== null || !inNestedLoop;
+  }
+  const nextLoop = inNestedLoop || LOOP_STATEMENTS.has(value.type);
+  const nextSwitch = inNestedSwitch || value.type === "SwitchStatement";
+  return childValuesOf(value).some((child) =>
+    containsEscapingJump(child, nextLoop, nextSwitch)
+  );
+};
+
+const readChainText = (node: Deno.lint.Node): string | undefined => {
+  if (node.type === "Identifier") return node.name;
+  if (
+    node.type === "MemberExpression" && !node.computed &&
+    node.property.type === "Identifier"
+  ) {
+    const object = readChainText(node.object);
+    return object === undefined ? undefined : `${object}.${node.property.name}`;
+  }
+  return undefined;
 };
 
 const alwaysReturns = (node: Deno.lint.Node): boolean => {
@@ -70,7 +111,7 @@ const isReturnTerminating = (node: Deno.lint.SwitchStatement): boolean => {
   if (finalCase === undefined || finalCase.consequent.length === 0) {
     return false;
   }
-  if (containsJump(node.cases)) return false;
+  if (containsEscapingJump(node.cases, false, false)) return false;
   return node.cases.every((switchCase) => {
     const finalStatement = switchCase.consequent.at(-1);
     return finalStatement === undefined || alwaysReturns(finalStatement);
@@ -87,26 +128,23 @@ export const statementForms: Deno.lint.Rule = {
   create(context) {
     if (!isDomain(context.filename, context.sourceCode)) return {};
 
-    const textOf = (node: Deno.lint.Node): string =>
-      context.sourceCode.getText(node);
-
     /** The place that a read chain names. The result is undefined for any other expression and past the hop limit. */
     const placeOf = (
       node: Deno.lint.Node,
       hops: number,
     ): Place | undefined => {
       const root = rootOf(node);
-      if (hops === 0 || !isReadChain(node) || root.type !== "Identifier") {
+      const text = readChainText(node);
+      if (hops === 0 || text === undefined || root.type !== "Identifier") {
         return undefined;
       }
-      const text = textOf(node);
       const binding = bindingOf(root, root.name);
       if (binding?.alias === undefined) return { scope: binding?.scope, text };
       const aliased = placeOf(binding.alias, hops - 1);
       const member = binding.member === undefined ? "" : `.${binding.member}`;
       return aliased === undefined ? undefined : {
         scope: aliased.scope,
-        text: aliased.text + member + text.slice(textOf(root).length),
+        text: aliased.text + member + text.slice(root.name.length),
       };
     };
 

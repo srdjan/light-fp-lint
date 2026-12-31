@@ -27,28 +27,59 @@ const promisesResult = (fn: SyntaxNode): boolean =>
       "Result",
     ) !== undefined;
 
+/** Strips transparent optional-chain and TypeScript wrapper nodes. */
+const unwrap = (node: Deno.lint.Node): Deno.lint.Node => {
+  let current = node;
+  while (true) {
+    switch (current.type) {
+      case "ChainExpression":
+      case "TSAsExpression":
+      case "TSSatisfiesExpression":
+      case "TSTypeAssertion":
+      case "TSNonNullExpression":
+        current = current.expression;
+        break;
+      default:
+        return current;
+    }
+  }
+};
+
 const handlesRejection = (call: Deno.lint.CallExpression): boolean => {
-  if (call.callee.type !== "MemberExpression") return false;
-  const member = memberName(call.callee);
+  const callee = unwrap(call.callee);
+  if (callee.type !== "MemberExpression") return false;
+  const member = memberName(callee);
   return member === "catch" || (member === "then" && call.arguments.length > 1);
 };
 
-/** The name a call chain starts from, unless a link handles the rejection. */
-const chainRoot = (
+/** The identifier a call chain starts from, unwrapping transparent wrappers. */
+const hostRoot = (
   node: Deno.lint.Node,
 ): Deno.lint.Identifier | undefined => {
-  switch (node.type) {
+  const inner = unwrap(node);
+  switch (inner.type) {
     case "Identifier":
-      return node;
+      return inner;
     case "MemberExpression":
-      return chainRoot(node.object);
+      return hostRoot(inner.object);
     case "NewExpression":
-      return chainRoot(node.callee);
+      return hostRoot(inner.callee);
     case "CallExpression":
-      return handlesRejection(node) ? undefined : chainRoot(node.callee);
+      return hostRoot(inner.callee);
     default:
       return undefined;
   }
+};
+
+/** The host identifier at the root of `awaited`, unless the outermost call handles rejection. */
+const unhandledHostRoot = (
+  awaited: Deno.lint.Node,
+): Deno.lint.Identifier | undefined => {
+  const outer = unwrap(awaited);
+  if (outer.type === "CallExpression" && handlesRejection(outer)) {
+    return undefined;
+  }
+  return hostRoot(outer);
 };
 
 /**
@@ -77,7 +108,7 @@ export const noHiddenRejection: Deno.lint.Rule = {
     };
 
     const check = (node: Deno.lint.Node, awaited: Deno.lint.Node) => {
-      const root = chainRoot(awaited);
+      const root = unhandledHostRoot(awaited);
       if (
         !root || !HOST_APIS.has(root.name) ||
         (isBound ??= valueBindingQuery(context.sourceCode))(root)
