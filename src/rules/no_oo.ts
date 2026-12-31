@@ -12,15 +12,14 @@ const HOOK_KEYS: ReadonlySet<string> = new Set([
 const PLAIN_RECORD_HINT =
   "Build a plain record with explicit fields, and expose behavior as functions.";
 
-/** The name of a non-computed identifier key or string-literal key. */
+/** The name of an identifier key or a static/computed string-literal key. */
 const staticKeyName = (
   node:
     | Deno.lint.Property
     | Deno.lint.TSPropertySignature
     | Deno.lint.TSMethodSignature,
 ): string | undefined => {
-  if (node.computed) return undefined;
-  if (node.key.type === "Identifier") return node.key.name;
+  if (!node.computed && node.key.type === "Identifier") return node.key.name;
   return node.key.type === "Literal" && typeof node.key.value === "string"
     ? node.key.value
     : undefined;
@@ -45,17 +44,23 @@ export const noOo: Deno.lint.Rule = {
     const report = (node: Deno.lint.Node, message: string, hint = MODEL_HINT) =>
       context.report({ node, message, hint });
 
+    const isAmbientDeclaration = (node: Deno.lint.Node): boolean =>
+      ((node.type === "TSModuleDeclaration" ||
+        node.type === "TSInterfaceDeclaration" ||
+        node.type === "TSDeclareFunction" ||
+        node.type === "TSEnumDeclaration" ||
+        node.type === "VariableDeclaration" ||
+        node.type === "TSTypeAliasDeclaration") &&
+        node.declare === true) ||
+      (node.type === "ClassDeclaration" &&
+        (node.declare === true ||
+          /^declare\b/.test(context.sourceCode.getText(node))));
+
     const inAmbientDeclaration = (node: Deno.lint.Node): boolean =>
-      context.sourceCode.getAncestors(node).some((ancestor) =>
-        ancestor.type === "TSModuleDeclaration" && ancestor.declare
-      );
+      context.sourceCode.getAncestors(node).some(isAmbientDeclaration);
 
     const reportClass = (node: Deno.lint.Node) => {
-      if (
-        inAmbientDeclaration(node) ||
-        (node.type === "ClassDeclaration" &&
-          /^declare\b/.test(context.sourceCode.getText(node)))
-      ) return;
+      if (isAmbientDeclaration(node) || inAmbientDeclaration(node)) return;
       report(
         node,
         "Classes bundle data with behavior, which the domain keeps apart.",
@@ -127,6 +132,7 @@ export const noOo: Deno.lint.Rule = {
       ClassExpression: reportClass,
 
       TSEnumDeclaration(node) {
+        if (node.declare || inAmbientDeclaration(node)) return;
         report(
           node,
           "`enum` creates a runtime value and a type that disagree.",

@@ -161,6 +161,32 @@ for (
       export function read(xs: number[]): number[] { return xs; }`,
       [],
     ],
+    [
+      "a curried exported arrow",
+      `export const f = (a: number) => (b: string[]): string[] => b;`,
+      ["string[]", "string[]"],
+    ],
+    [
+      "a 3-level curried exported arrow",
+      `export const g = (a: number) => (b: string) => (c: { id: string }): number[] => [];`,
+      ["id", "number[]"],
+    ],
+    [
+      "a private curried arrow",
+      `const f = (a: number) => (b: string[]): string[] => b;`,
+      [],
+    ],
+    [
+      "a curried exported arrow with an explicit outer callable return type",
+      `export const f = (a: number): ((b: string[]) => string[]) => (b) => b;`,
+      [],
+    ],
+    [
+      "a curried arrow exported by export list",
+      `const f = (a: number) => (b: string[]): string[] => b;
+      export { f };`,
+      ["string[]", "string[]"],
+    ],
   ] as const
 ) {
   Deno.test(`readonly-data: ${name}`, () => {
@@ -372,6 +398,79 @@ Deno.test("no-oo: ambient classes stay silent", () => {
 
   assertEquals(
     diagnosticsFor("no-oo", `namespace Internal { class Service {} }`).length,
+    2,
+  );
+});
+
+Deno.test("no-oo: catches computed string-literal keys and ignores computed identifiers", () => {
+  assertEquals(
+    diagnosticsFor(
+      "no-oo",
+      `export type T = { readonly ["valueOf"]: () => number; readonly ["then"]: () => undefined };`,
+    ).length,
+    2,
+  );
+  assertEquals(
+    diagnosticsFor(
+      "no-oo",
+      `export interface Port { ["toString"](): string; }`,
+    ).length,
+    1,
+  );
+  assertEquals(
+    diagnosticsFor(
+      "no-oo",
+      `// @light-fp prelude\nexport const o = { ["__proto__"]: {}, ["valueOf"]: () => 1, ["toJSON"]: () => ({}) };`,
+    ).length,
+    3,
+  );
+  assertEquals(
+    diagnosticsFor(
+      "no-oo",
+      `declare const k: string;\nexport const o = { [k]: 1 };`,
+    ),
+    [],
+  );
+  assertEquals(
+    diagnosticsFor(
+      "no-oo",
+      `declare const valueOf: string;\nexport const o = { [valueOf]: 1 };`,
+    ),
+    [],
+  );
+});
+
+Deno.test("no-oo: top-level ambient declare declarations stay silent", () => {
+  const silent = [
+    `declare interface External { clone(): this; toString(): string; get value(): number; }`,
+    `declare function bind(this: unknown): undefined;`,
+    `declare enum ExternalStatus { Open, Closed }`,
+    `declare module "pkg" { enum ExternalStatus { Open } }`,
+    `declare const ext: { readonly toString: () => string };`,
+    `declare type Ext = { readonly toJSON: () => string };`,
+    `declare class External { clone(): this; }`,
+  ];
+
+  for (const source of silent) {
+    assertEquals(diagnosticsFor("no-oo", source), [], source);
+  }
+
+  assertEquals(
+    diagnosticsFor(
+      "no-oo",
+      `function bind(this: unknown): undefined;\nfunction bind(this: unknown): undefined { return undefined; }`,
+    ).length,
+    2,
+  );
+  assertEquals(
+    diagnosticsFor("no-oo", `enum Status { Open }`).length,
+    1,
+  );
+  assertEquals(
+    diagnosticsFor(
+      "no-oo",
+      `interface Data { clone(): this; toString(): string; }`,
+    ).length,
     2,
   );
 });

@@ -107,6 +107,13 @@ export const readonlyData: Deno.lint.Rule = {
           dataAnnotations.add(binding.typeAnnotation);
         }
       }
+      if (
+        signature.type === "ArrowFunctionExpression" &&
+        signature.returnType === undefined &&
+        signature.body.type === "ArrowFunctionExpression"
+      ) {
+        rememberSignature(signature.body);
+      }
     };
 
     // An external module is required: without a top-level import or export, a
@@ -445,19 +452,24 @@ export const readonlyData: Deno.lint.Rule = {
       TSArrayType(node) {
         if (inAmbient() || !inData()) return;
         // `readonly T[]` parses as a readonly type operator wrapping the array.
-        const parent = node.parent;
-        if (
-          parent.type === "TSTypeOperator" && parent.operator === "readonly"
-        ) {
+        const isReadonlyWrappedArray = (
+          array: Deno.lint.TSArrayType,
+        ): boolean =>
+          array.parent.type === "TSTypeOperator" &&
+          array.parent.operator === "readonly";
+        if (isReadonlyWrappedArray(node)) {
           return;
         }
+        const parent = node.parent;
+        const parentOwnsFix = parent.type === "TSArrayType" &&
+          !isReadonlyWrappedArray(parent);
         context.report({
           node,
           message: "Arrays in data types are readonly.",
           hint: "Write `readonly T[]`, and build new arrays with a spread.",
           // A `Record` element has its own insertion at the start of the array, so
           // the array fix waits for the next pass.
-          ...(parent.type !== "TSArrayType" &&
+          ...(!parentOwnsFix &&
             !isWrappableRecord(node.elementType) && {
             fix: (fixer) =>
               isPostfixOperand(node)

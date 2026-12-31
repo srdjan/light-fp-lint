@@ -113,6 +113,24 @@ assertFix(
   `export type B = { readonly a: readonly (readonly number[])[] };`,
 );
 
+assertFix(
+  "a readonly outer array still fixes its inner mutable array",
+  `export type A = { readonly xs: readonly string[][] };`,
+  `export type A = { readonly xs: readonly (readonly string[])[] };`,
+);
+
+assertFix(
+  "a readonly outer array fixes nested mutable arrays",
+  `export type A = { readonly xs: readonly string[][][] };`,
+  `export type A = { readonly xs: readonly (readonly (readonly string[])[])[] };`,
+);
+
+assertFix(
+  "a readonly outer array of nested Records converges",
+  `export type A = { readonly xs: readonly Record<string, number>[][] };`,
+  `export type A = { readonly xs: readonly (readonly Readonly<Record<string, number>>[])[] };`,
+);
+
 Deno.test("fix: only the outer nested array owns the replacement", () => {
   const source = `export type B = { readonly a: number[][] };`;
   const diagnostics = diagnose(source, DOMAIN).filter((diagnostic) =>
@@ -355,6 +373,8 @@ export type Pairs = readonly [number][];
 export type Named = Array<string>[];
 export type NamedTwice = Array<Array<string>>;
 export type NamedDeep = Array<string>[][];
+export type ReadonlyNested = readonly string[][];
+export type ReadonlyDeep = readonly string[][][];
 export type NamedLength = Array<string>["length"];
 export type Length = string[]["length"];
 export type First = [number, string][0];
@@ -380,6 +400,8 @@ export type Pairs = readonly (readonly [number])[];
 export type Named = readonly (readonly string[])[];
 export type NamedTwice = readonly (readonly string[])[];
 export type NamedDeep = readonly (readonly (readonly string[])[])[];
+export type ReadonlyNested = readonly (readonly string[])[];
+export type ReadonlyDeep = readonly (readonly (readonly string[])[])[];
 export type NamedLength = (readonly string[])["length"];
 export type Length = (readonly string[])["length"];
 export type First = (readonly [number, string])[0];
