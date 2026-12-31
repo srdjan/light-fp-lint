@@ -24,8 +24,9 @@ export const moduleForms: Deno.lint.Rule = {
   create(context) {
     if (!isDomain(context.filename, context.sourceCode)) return {};
 
+    let cachedImported: ReadonlySet<string> | undefined;
     const importedNames = (): ReadonlySet<string> =>
-      new Set(
+      cachedImported ??= new Set(
         context.sourceCode.ast.body.flatMap((statement) =>
           statement.type === "ImportDeclaration"
             ? statement.specifiers.map((specifier) => specifier.local.name)
@@ -97,7 +98,7 @@ export const moduleForms: Deno.lint.Rule = {
           });
           return;
         }
-        const imported = importedNames();
+        if (node.specifiers.length === 0) return;
         for (const specifier of node.specifiers) {
           if (specifier.type !== "ExportSpecifier") continue;
           if (nameOf(specifier.exported) === "default") {
@@ -108,7 +109,7 @@ export const moduleForms: Deno.lint.Rule = {
             });
             continue;
           }
-          if (!imported.has(nameOf(specifier.local))) continue;
+          if (!importedNames().has(nameOf(specifier.local))) continue;
           context.report({
             node: specifier,
             message: "Exporting an imported name is a re-export.",

@@ -135,6 +135,13 @@ check("module-forms", [
     expect: fires("module-forms", 2),
   },
   {
+    name:
+      "multiple export lists share cached imports while declaration exports stay silent",
+    source:
+      `import { a, b } from "./x.ts";\nexport const local1 = 1;\nexport const local2 = 2;\nexport { a };\nexport { local1 };\nexport { b };`,
+    expect: fires("module-forms", 2),
+  },
+  {
     name: "export of a local declaration by name is fine",
     source: `const x = 1;\nexport { x };`,
     expect: silent,

@@ -55,14 +55,18 @@ export function measure(
   );
 }
 
+function countOf(counts: Baseline, file: string): number {
+  return Object.hasOwn(counts, file) ? (counts[file] ?? 0) : 0;
+}
+
 function deltas(baseline: Baseline, current: Baseline): readonly FileDelta[] {
   return [...Object.keys(baseline), ...Object.keys(current)]
-    .filter((file, index, all) => all.indexOf(file) === index)
     .toSorted()
+    .filter((file, index, all) => index === 0 || all[index - 1] !== file)
     .map((file) => ({
       file: file,
-      was: baseline[file] ?? 0,
-      now: current[file] ?? 0,
+      was: countOf(baseline, file),
+      now: countOf(current, file),
     }))
     .filter((d) => d.was !== d.now);
 }

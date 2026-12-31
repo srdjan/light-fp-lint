@@ -14,19 +14,57 @@ const EMPTY_HINT = "Write a block with a body, or remove the statement.";
  */
 export const noEmptyStatement: Deno.lint.Rule = {
   create(context) {
-    const comments = context.sourceCode.getAllComments();
+    const rawComments = context.sourceCode.getAllComments();
+    const isSorted = rawComments.every((comment, index) => {
+      const prev = rawComments[index - 1];
+      return prev === undefined || prev.range[0] <= comment.range[0];
+    });
+    const comments = isSorted
+      ? rawComments
+      : rawComments.toSorted((left, right) => left.range[0] - right.range[0]);
+
+    const firstCommentAtOrAfter = (offset: number): number => {
+      let low = 0;
+      let high = comments.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        const comment = comments[mid];
+        if (comment !== undefined && comment.range[0] < offset) {
+          low = mid + 1;
+        } else {
+          high = mid;
+        }
+      }
+      return low;
+    };
 
     /** The source text between two offsets, with each comment blanked out. */
-    const codeBetween = (from: number, to: number): string =>
-      comments.reduce(
-        (masked, comment) =>
-          comment.range[0] >= from && comment.range[1] <= to
-            ? masked.slice(0, comment.range[0] - from) +
-              " ".repeat(comment.range[1] - comment.range[0]) +
-              masked.slice(comment.range[1] - from)
-            : masked,
-        context.sourceCode.text.slice(from, to),
-      );
+    const codeBetween = (from: number, to: number): string => {
+      if (to <= from) return "";
+      const startIndex = firstCommentAtOrAfter(from);
+      const first = comments[startIndex];
+      if (first === undefined || first.range[0] >= to) {
+        return context.sourceCode.text.slice(from, to);
+      }
+      const text = context.sourceCode.text;
+      const parts: string[] = [];
+      let cursor = from;
+      for (let index = startIndex; index < comments.length; index++) {
+        const comment = comments[index];
+        if (comment === undefined || comment.range[0] >= to) break;
+        if (comment.range[1] > to) continue;
+        if (comment.range[0] > cursor) {
+          parts.push(text.slice(cursor, comment.range[0]));
+        }
+        const start = Math.max(comment.range[0], cursor);
+        if (comment.range[1] > start) {
+          parts.push(" ".repeat(comment.range[1] - start));
+          cursor = comment.range[1];
+        }
+      }
+      if (cursor < to) parts.push(text.slice(cursor, to));
+      return parts.join("");
+    };
 
     // Text that remains between the visible statements, outside comments, is
     // the code that Deno hid.

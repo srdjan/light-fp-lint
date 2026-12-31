@@ -34,9 +34,9 @@ unless a reviewer maintains the index.
 | [011](011-fix-statement-forms-jumps-and-chains.md)                  | CORR-04 | Fix `statement-forms` nested loop jumps in `switch` and multiline member-chain tracking             | P2       | S      | Yes          | -          | DONE   |
 | [012](012-fix-readonly-data-nested-arrays-and-curried-arrows.md)    | CORR-05 | Fix `readonly-data` autofix on `readonly T[][]` and check curried exported arrows                   | P2       | S      | Yes          | -          | TODO   |
 | [013](013-fix-no-oo-computed-keys-and-declare-exemptions.md)        | CORR-06 | Fix `no-oo` computed string keys and top-level `declare` exemptions                                 | P2       | S      | Yes          | -          | TODO   |
-| [014](014-eliminate-quadratic-scans-module-forms-and-empty-stmt.md) | PERF-02 | Eliminate quadratic scans in `module-forms` and `no-empty-statement`                                | P2       | S      | No (perf)    | -          | TODO   |
+| [014](014-eliminate-quadratic-scans-module-forms-and-empty-stmt.md) | PERF-02 | Eliminate quadratic scans in `module-forms` and `no-empty-statement`                                | P2       | S      | No (perf)    | -          | DONE   |
 | [015](015-anchor-version-replacements-in-bump-tool.md)              | CORR-07 | Replace unanchored `replaceAll` in `tools/bump.ts` with structural/anchored updates                 | P3       | S      | No           | -          | DONE   |
-| [016](016-linear-dedup-and-hasown-in-ratchet.md)                    | PERF-03 | Replace `O(N^2)` deduplication and guard prototype keys in `src/ratchet.ts`                         | P3       | S      | No           | -          | TODO   |
+| [016](016-linear-dedup-and-hasown-in-ratchet.md)                    | PERF-03 | Replace `O(N^2)` deduplication and guard prototype keys in `src/ratchet.ts`                         | P3       | S      | No           | -          | DONE   |
 
 Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED (<reason>)` |
 `REJECTED (<reason>)`

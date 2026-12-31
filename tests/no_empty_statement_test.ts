@@ -149,6 +149,11 @@ const messagesOf = (source: string): readonly string[] =>
     .filter((d) => d.id === "light-fp/no-empty-statement")
     .map((d) => d.message);
 
+const rangesOf = (source: string): readonly (readonly [number, number])[] =>
+  diagnose(source, DOMAIN)
+    .filter((d) => d.id === "light-fp/no-empty-statement")
+    .map((d) => d.range ?? [-1, -1]);
+
 Deno.test("no-empty-statement: hidden code gets the hidden-code message", () => {
   assertEquals(messagesOf(`;\nlet a = 0;`), [
     "Deno hides an empty statement and every statement after it in the same block from lint rules.",
@@ -159,4 +164,27 @@ Deno.test("no-empty-statement: an empty body gets the empty-body message", () =>
   assertEquals(messagesOf(`function f(): void { if (check()) ; }`), [
     "An empty statement does nothing.",
   ]);
+});
+
+Deno.test("no-empty-statement: reports exact semicolon range after consecutive comments", () => {
+  const source =
+    `export const a = 1;\n/* one *//* two */ // three\n;\nexport const b = 2;`;
+  const semi = source.indexOf("\n;\n") + 1;
+  assertEquals(rangesOf(source), [[semi, semi + 1]]);
+});
+
+Deno.test("no-empty-statement: reports exact else range after multiple comments", () => {
+  const source =
+    `function f(x: boolean): void { if (x) { run(); } /* one */ // two\nelse ; }`;
+  const elseStart = source.indexOf("else ;");
+  assertEquals(rangesOf(source), [[elseStart, elseStart + "else ;".length]]);
+});
+
+Deno.test("no-empty-statement: adjacent comments abutting gap edges preserve offsets", () => {
+  const silentSource = `export const a = 1;/* a *//* b */export const b = 2;`;
+  assertEquals(rangesOf(silentSource), []);
+
+  const hiddenSource = `export const a = 1;/* a */;/* b */export const b = 2;`;
+  const semi = hiddenSource.indexOf(";/* b */");
+  assertEquals(rangesOf(hiddenSource), [[semi, semi + 1]]);
 });

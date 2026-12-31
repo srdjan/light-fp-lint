@@ -149,3 +149,40 @@ Deno.test("ratchet: the compared files are the sorted union of both sides", () =
     },
   );
 });
+
+Deno.test("ratchet: prototype property names on only one side are treated as zero", () => {
+  assertEquals(
+    compare({}, { toString: 2, constructor: 0 }),
+    {
+      _tag: "Regressed",
+      files: [{ file: "toString", was: 0, now: 2 }],
+    },
+  );
+  assertEquals(
+    compare({ toString: 2, valueOf: 0 }, { "a.ts": 0 }),
+    {
+      _tag: "Improved",
+      files: [{ file: "toString", was: 2, now: 0 }],
+    },
+  );
+});
+
+Deno.test("ratchet: large baselines stay sorted and deduplicated", () => {
+  const total = 5000;
+  const baseline: Baseline = Object.fromEntries(
+    Array.from({ length: total }, (_, i) => [
+      `src/file_${String(total - i).padStart(4, "0")}.ts`,
+      i === 10 ? 2 : 0,
+    ]),
+  );
+  const current: Baseline = Object.fromEntries(
+    Array.from({ length: total }, (_, i) => [
+      `src/file_${String(i + 1).padStart(4, "0")}.ts`,
+      i === 20 ? 3 : 0,
+    ]),
+  );
+  assertEquals(compare(baseline, current), {
+    _tag: "Regressed",
+    files: [{ file: "src/file_0021.ts", was: 0, now: 3 }],
+  });
+});
