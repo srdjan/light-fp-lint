@@ -269,6 +269,54 @@ check("record-forms", [
     expect: fires("record-forms"),
   },
   {
+    name: "destructured Object.assign",
+    source:
+      `export function f(a: object, b: object): object { const { assign } = Object; return assign(a, b); }`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "destructured Object.create",
+    source:
+      `export function f(a: object): object { const { create } = Object; return create(a); }`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "destructured Object.setPrototypeOf through a computed string key",
+    source:
+      `export function f(a: object, b: object): object { const { ["setPrototypeOf"]: setProto } = Object; return setProto(a, b); }`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "assigned destructuring of Object.assign",
+    source:
+      `export function f(a: object, b: object): object { let assign: (x: object, y: object) => object; ({ assign } = Object); return assign(a, b); }`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "destructured Object.keys is fine",
+    source:
+      `export function f(a: object): readonly string[] { const { keys } = Object; return keys(a); }`,
+    expect: silent,
+  },
+  {
+    name: "destructured assign from a shadowed Object is fine",
+    source:
+      `export function f(Object: { assign: (a: object, b: object) => object }, a: object, b: object): object { const { assign } = Object; return assign(a, b); }`,
+    expect: silent,
+  },
+  {
+    name: "a type-only import of Object cannot hide global Object.assign",
+    source:
+      `import type { Object } from "./t.ts"; export const f = (a: object, b: object): object => Object.assign(a, b);`,
+    expect: fires("record-forms"),
+  },
+  {
+    name: "a sibling parameter Object cannot hide global Object.assign",
+    source:
+      `function other(Object: number): number { return Object; } export const f = (a: object, b: object): object => Object.assign(a, b);`,
+    expect: fires("record-forms"),
+  },
+  {
     name: "Object.keys, Object.entries, and Object.fromEntries are fine",
     source:
       `export const a = Object.fromEntries(Object.entries({ x: 1 })); export const b = Object.keys({ x: 1 });`,

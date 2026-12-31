@@ -1,6 +1,10 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { localBindings, memberName } from "../ast.ts";
+import {
+  destructuredMembersOf,
+  memberName,
+  valueBindingQuery,
+} from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 const OBJECT_MEMBERS: readonly string[] = ["assign", "freeze", "isFrozen"];
@@ -25,7 +29,27 @@ export const recordForms: Deno.lint.Rule = {
   create(context) {
     if (!isDomain(context.filename, context.sourceCode)) return {};
 
-    const local = localBindings(context.sourceCode);
+    const isBound = valueBindingQuery(context.sourceCode);
+    const reportObjectMember = (
+      node: Deno.lint.Node,
+      member: string,
+    ): void => {
+      if (OBJECT_MEMBERS.includes(member)) {
+        context.report({
+          node,
+          message: `\`Object.${member}\` mutates or freezes a record in place.`,
+          hint: "Use object spread, such as `{ ...base, key: value }`.",
+        });
+      }
+      if (PROTOTYPE_MEMBERS.includes(member)) {
+        context.report({
+          node,
+          message: `\`Object.${member}\` builds a record with a hidden parent.`,
+          hint:
+            "Build a plain record with explicit fields, and expose behavior as functions.",
+        });
+      }
+    };
 
     return {
       Property(node) {
@@ -84,25 +108,35 @@ export const recordForms: Deno.lint.Rule = {
 
       MemberExpression(node) {
         if (node.object.type !== "Identifier") return;
-        if (node.object.name !== "Object" || local.has("Object")) return;
+        if (node.object.name !== "Object" || isBound(node.object)) return;
         const member = memberName(node);
         if (member === undefined) return;
-        if (OBJECT_MEMBERS.includes(member)) {
-          context.report({
-            node,
-            message:
-              `\`Object.${member}\` mutates or freezes a record in place.`,
-            hint: "Use object spread, such as `{ ...base, key: value }`.",
-          });
+        reportObjectMember(node, member);
+      },
+
+      VariableDeclarator(node) {
+        for (
+          const { node: property, name } of destructuredMembersOf(
+            node.id,
+            node.init,
+            "Object",
+            isBound,
+          )
+        ) {
+          reportObjectMember(property, name);
         }
-        if (PROTOTYPE_MEMBERS.includes(member)) {
-          context.report({
-            node,
-            message:
-              `\`Object.${member}\` builds a record with a hidden parent.`,
-            hint:
-              "Build a plain record with explicit fields, and expose behavior as functions.",
-          });
+      },
+
+      AssignmentExpression(node) {
+        for (
+          const { node: property, name } of destructuredMembersOf(
+            node.left,
+            node.right,
+            "Object",
+            isBound,
+          )
+        ) {
+          reportObjectMember(property, name);
         }
       },
     };

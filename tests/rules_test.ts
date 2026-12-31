@@ -510,6 +510,36 @@ check("no-throw", [
     expect: fires("no-throw"),
   },
   {
+    name: "destructured Promise.reject is a throw",
+    source:
+      `export function f(): Promise<never> { const { reject } = Promise; return reject("x"); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "destructured Promise.reject through a string literal key",
+    source:
+      `export function f(): Promise<never> { const { "reject": r } = Promise; return r("x"); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "assigned destructuring of Promise.reject is a throw",
+    source:
+      `export function f(): Promise<never> { let reject: (x: string) => Promise<never>; ({ reject } = Promise); return reject("x"); }`,
+    expect: fires("no-throw"),
+  },
+  {
+    name: "destructured Promise.resolve is fine",
+    source:
+      `export function f(): Promise<number> { const { resolve } = Promise; return resolve(1); }`,
+    expect: silent,
+  },
+  {
+    name: "destructured reject from a shadowed Promise is fine",
+    source:
+      `export function f(Promise: { reject: (x: string) => number }): number { const { reject } = Promise; return reject("x"); }`,
+    expect: silent,
+  },
+  {
     name: "a local Promise binding may reject",
     source:
       `export function f(Promise: Rejecter, e: E): number { return Promise.reject(e); }`,

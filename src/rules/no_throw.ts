@@ -1,6 +1,10 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
-import { memberName, valueBindingQuery } from "../ast.ts";
+import {
+  destructuredMembersOf,
+  memberName,
+  valueBindingQuery,
+} from "../ast.ts";
 import { isDomain } from "../layer.ts";
 
 /**
@@ -16,18 +20,47 @@ export const noThrow: Deno.lint.Rule = {
     if (!isDomain(context.filename, context.sourceCode)) return {};
 
     const isBound = valueBindingQuery(context.sourceCode);
+    const reportPromiseReject = (node: Deno.lint.Node): void => {
+      context.report({
+        node,
+        message: "`Promise.reject` is a throw that the next await raises.",
+        hint:
+          "Resolve with an err value, and put the failure in the return type.",
+      });
+    };
 
     return {
       MemberExpression(node) {
         if (node.object.type !== "Identifier") return;
         if (node.object.name !== "Promise" || isBound(node.object)) return;
         if (memberName(node) !== "reject") return;
-        context.report({
-          node,
-          message: "`Promise.reject` is a throw that the next await raises.",
-          hint:
-            "Resolve with an err value, and put the failure in the return type.",
-        });
+        reportPromiseReject(node);
+      },
+
+      VariableDeclarator(node) {
+        for (
+          const { node: property, name } of destructuredMembersOf(
+            node.id,
+            node.init,
+            "Promise",
+            isBound,
+          )
+        ) {
+          if (name === "reject") reportPromiseReject(property);
+        }
+      },
+
+      AssignmentExpression(node) {
+        for (
+          const { node: property, name } of destructuredMembersOf(
+            node.left,
+            node.right,
+            "Promise",
+            isBound,
+          )
+        ) {
+          if (name === "reject") reportPromiseReject(property);
+        }
       },
 
       CallExpression(node) {

@@ -441,6 +441,36 @@ check("ambient-names", [
     expect: fires("ambient-names"),
   },
   {
+    name: "destructured JSON.parse reports once",
+    source:
+      `export function f(s: string): unknown { const { parse } = JSON; return parse(s); }`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "destructured JSON.parse through a computed string key",
+    source:
+      `export function f(s: string): unknown { const { ["parse"]: p } = JSON; return p(s); }`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "assigned destructuring of JSON.parse reports",
+    source:
+      `export function f(s: string): unknown { let parse: (x: string) => unknown; ({ parse } = JSON); return parse(s); }`,
+    expect: fires("ambient-names"),
+  },
+  {
+    name: "destructured JSON.stringify is fine",
+    source:
+      `export function f(s: string): string { const { stringify } = JSON; return stringify(s); }`,
+    expect: silent,
+  },
+  {
+    name: "destructured parse from a shadowed JSON is fine",
+    source:
+      `export function f(JSON: { parse: (s: string) => number }, s: string): number { const { parse } = JSON; return parse(s); }`,
+    expect: silent,
+  },
+  {
     name: "JSON.stringify is fine",
     source: `export const a = JSON.stringify({ x: 1 });`,
     expect: silent,
@@ -552,4 +582,13 @@ Deno.test("ambient-names: JSON.parse gets the any message", () => {
   assertEquals(messagesOf(`export const a = JSON.parse("1");`), [
     "`JSON.parse` returns `any`, which erases the type of the parsed value.",
   ]);
+});
+
+Deno.test("ambient-names: destructured JSON.parse gets the any message", () => {
+  assertEquals(
+    messagesOf(
+      `export function f(s: string): unknown { const { parse } = JSON; return parse(s); }`,
+    ),
+    ["`JSON.parse` returns `any`, which erases the type of the parsed value."],
+  );
 });

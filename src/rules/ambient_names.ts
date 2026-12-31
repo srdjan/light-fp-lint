@@ -1,6 +1,7 @@
 // @light-fp adapter -- a lint rule adapts Deno's visitor API: it reports through a
 // void callback and is driven by mutation it does not own.
 import {
+  destructuredMembersOf,
   localValueExport,
   memberName,
   type SyntaxNode,
@@ -108,6 +109,15 @@ export const ambientNames: Deno.lint.Rule = {
     if (!isDomain(context.filename, context.sourceCode)) return {};
 
     const isBound = valueBindingQuery(context.sourceCode);
+    const reportJsonParse = (node: Deno.lint.Node): void => {
+      context.report({
+        node,
+        message:
+          "`JSON.parse` returns `any`, which erases the type of the parsed value.",
+        hint:
+          "Parse JSON in an adapter, and pass a validated value to the domain.",
+      });
+    };
 
     return {
       Identifier(node) {
@@ -127,13 +137,33 @@ export const ambientNames: Deno.lint.Rule = {
         if (node.object.type !== "Identifier") return;
         if (node.object.name !== "JSON" || isBound(node.object)) return;
         if (memberName(node) !== "parse") return;
-        context.report({
-          node,
-          message:
-            "`JSON.parse` returns `any`, which erases the type of the parsed value.",
-          hint:
-            "Parse JSON in an adapter, and pass a validated value to the domain.",
-        });
+        reportJsonParse(node);
+      },
+
+      VariableDeclarator(node) {
+        for (
+          const { node: property, name } of destructuredMembersOf(
+            node.id,
+            node.init,
+            "JSON",
+            isBound,
+          )
+        ) {
+          if (name === "parse") reportJsonParse(property);
+        }
+      },
+
+      AssignmentExpression(node) {
+        for (
+          const { node: property, name } of destructuredMembersOf(
+            node.left,
+            node.right,
+            "JSON",
+            isBound,
+          )
+        ) {
+          if (name === "parse") reportJsonParse(property);
+        }
       },
     };
   },

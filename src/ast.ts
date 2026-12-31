@@ -62,6 +62,44 @@ export const memberName = (
     : undefined;
 };
 
+/** Static property name read by an object-pattern property (`{ a }`, `{ "a": b }`, `{ ["a"]: b }`). */
+export const patternPropertyName = (
+  property: Deno.lint.ObjectPattern["properties"][number],
+): string | undefined => {
+  if (property.type !== "Property") return undefined;
+  if (!property.computed && property.key.type === "Identifier") {
+    return property.key.name;
+  }
+  return property.key.type === "Literal" &&
+      typeof property.key.value === "string"
+    ? property.key.value
+    : undefined;
+};
+
+export const destructuredMembersOf = (
+  pattern: Deno.lint.Node,
+  source: Deno.lint.Node | null | undefined,
+  globalName: string,
+  isBound: (node: Deno.lint.Identifier) => boolean,
+): readonly { readonly node: Deno.lint.Property; readonly name: string }[] => {
+  if (
+    pattern.type !== "ObjectPattern" ||
+    source?.type !== "Identifier" ||
+    source.name !== globalName ||
+    isBound(source)
+  ) return [];
+  const matches: {
+    readonly node: Deno.lint.Property;
+    readonly name: string;
+  }[] = [];
+  for (const property of pattern.properties) {
+    if (property.type !== "Property") continue;
+    const name = patternPropertyName(property);
+    if (name !== undefined) matches.push({ node: property, name });
+  }
+  return matches;
+};
+
 const isPlainName = (text: string): boolean =>
   text.length > 0 &&
   [...text].every((char, index) =>
