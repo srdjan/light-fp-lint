@@ -406,3 +406,23 @@ reports 47 crossings. All 60 crossings across `metadoor`, `nextreg-demo`, and
 - **U4 verdict.** The `metadoor` classification gate is closed. Only one project
   (`metadoor`) produced defects calling for code changes, so E1 does not yet
   meet the second-project bar for publishing and remains in `tools/`.
+
+## Resolution in `metadoor` on 2026-12-31
+
+All 19 defects, the 5 pure adapter factories, the 5 workspace I/O orchestrators
+(with pure reconciliation, generation-policy, and Studio-summary logic extracted
+into strict modules), and `authoring/analysis.ts#defaultDecisionId` were fixed
+across 8 commits on `metadoor` local `main` (`08e71071e..b2947ca9a`).
+
+Refreshed `demos/semguard-direction/reports/metadoor.txt`:
+
+- `files 1757, strict 428, crossings 2, direct 19, outside 4, untraced 0` (down
+  from `crossings 47, direct 23`).
+- `packages/` and `scripts/` now have **0 crossings**; only the 2 crossings in
+  excluded demo `apps/governed-demo/auth-demo.ts` remain.
+- `direct` dropped `checks.ts#readBytes`, `proof-semir/mod.ts#z3Starts`,
+  `seal_permit.ts#recordSealedPermitBundle`, and
+  `analysis.ts#defaultDecisionId`; the only remaining strict
+  non-standalone/non-vendor direct effect in `packages/` is
+  `workspace/paths.ts#resolveWorkspaceRoot` (`Deno.cwd`, documented under
+  D-250).
