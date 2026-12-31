@@ -61,7 +61,7 @@ export type CliResult = Readonly<{
 
 type ConfigEntry = Readonly<{
   key: string;
-  value: string;
+  value: string | undefined;
   scope?: string;
 }>;
 
@@ -83,8 +83,10 @@ const lines = (output: string): readonly string[] => {
 };
 
 const namedValue = (raw: string): ConfigEntry | undefined => {
+  if (raw.length === 0) return undefined;
   const separator = raw.indexOf("\n");
-  if (separator <= 0) return undefined;
+  if (separator === 0) return undefined;
+  if (separator === -1) return { key: raw, value: undefined };
   return { key: raw.slice(0, separator), value: raw.slice(separator + 1) };
 };
 
@@ -97,7 +99,7 @@ const sameConfig = (
   right: readonly ConfigEntry[],
 ): boolean => {
   const configKey = (entry: ConfigEntry): string =>
-    `${entry.key}\u0000${entry.value}`;
+    entry.value === undefined ? entry.key : `${entry.key}\n${entry.value}`;
   const a = left.map(configKey).toSorted();
   const b = right.map(configKey).toSorted();
   return a.length === b.length &&

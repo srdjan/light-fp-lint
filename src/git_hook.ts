@@ -35,7 +35,7 @@ export type HookState =
 export type HookConfigEntry = {
   readonly scope: string;
   readonly key: string;
-  readonly value: string;
+  readonly value: string | undefined;
 };
 
 export type HookDecision =

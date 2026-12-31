@@ -100,6 +100,38 @@ Deno.test("git hook: classifies only the exact owned configuration as installed"
   }
 });
 
+Deno.test("git hook: classifies valueless entries as local conflicts", () => {
+  const enabledState = hookState([
+    { scope: "local", key: "hook.light-fp.enabled", value: undefined },
+  ]);
+  assertEquals(enabledState, {
+    _tag: "Conflict",
+    ownership: "Local",
+    commandEntries: 0,
+    eventEntries: 0,
+    otherEntries: 1,
+  });
+  assertEquals(
+    decideHookAction(command("Status"), version(55), enabledState)._tag,
+    "RefuseConflict",
+  );
+  assertEquals(
+    decideHookAction(command("Uninstall"), version(55), enabledState)._tag,
+    "Remove",
+  );
+
+  const commandState = hookState([
+    { scope: "local", key: "hook.light-fp.command", value: undefined },
+  ]);
+  assertEquals(commandState, {
+    _tag: "Conflict",
+    ownership: "Local",
+    commandEntries: 1,
+    eventEntries: 0,
+    otherEntries: 0,
+  });
+});
+
 const version = (
   minor: number,
 ): Extract<GitVersion, { readonly _tag: "GitVersion" }> => ({

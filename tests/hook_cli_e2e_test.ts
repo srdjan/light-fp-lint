@@ -783,6 +783,154 @@ Deno.test("hook CLI: concurrent partial repairs keep one event", async () => {
   ]);
 });
 
+namedHookTest(
+  "hook CLI: valueless local hook config key is conflict and removable",
+  async () => {
+    await withRepository(async (directory) => {
+      const configPath = join(directory, ".git", "config");
+      const existing = await Deno.readTextFile(configPath);
+      await Deno.writeTextFile(
+        configPath,
+        `${existing}\n[hook "light-fp"]\n\tenabled\n`,
+      );
+
+      const status = await runCli(directory, ["status"]);
+      assertEquals(status.code, 4, status.stdout + status.stderr);
+      assertStringIncludes(status.stderr, "conflict:");
+      assertStringIncludes(status.stderr, "scope: local");
+      assertStringIncludes(status.stderr, "other entries: 1");
+
+      const removed = await runCli(directory, ["uninstall"]);
+      assertEquals(removed.code, 0, removed.stdout + removed.stderr);
+      assertStringIncludes(removed.stdout, "removed");
+
+      const after = await runGit(directory, [
+        "config",
+        "--local",
+        "--get-regexp",
+        "^hook\\.light-fp\\.",
+      ]);
+      assertEquals(after.code, 1, after.stdout + after.stderr);
+      assertEquals(after.stdout, "");
+    });
+  },
+);
+
+Deno.test("hook CLI: valueless config key reports conflict and uninstalls", async () => {
+  const calls: string[][] = [];
+  const fakeGit: RunGit = (args) => {
+    calls.push([...args]);
+    if (args[0] === "rev-parse") {
+      return Promise.resolve({ code: 0, stdout: "/repo\n", stderr: "" });
+    }
+    if (args[0] === "--version") {
+      return Promise.resolve({
+        code: 0,
+        stdout: "git version 2.55.0\n",
+        stderr: "",
+      });
+    }
+    if (args[0] === "config" && args.includes("--get-regexp")) {
+      return Promise.resolve({
+        code: 0,
+        stdout: args.includes("--show-scope")
+          ? "local\0hook.light-fp.enabled\0"
+          : "hook.light-fp.enabled\0",
+        stderr: "",
+      });
+    }
+    if (
+      args[0] === "config" &&
+      args[1] === "remove-section" &&
+      args[2] === "--local" &&
+      args[3] === "hook.light-fp"
+    ) {
+      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+    }
+    return Promise.resolve({ code: 99, stdout: "", stderr: "unexpected" });
+  };
+
+  const status = await runHookCli(["status"], fakeGit);
+  assertEquals(status.exitCode, 4);
+  assertStringIncludes(status.message, "conflict:");
+  assertStringIncludes(status.message, "other entries: 1");
+
+  const install = await runHookCli(["install"], fakeGit);
+  assertEquals(install.exitCode, 4);
+  assertStringIncludes(install.message, "conflict:");
+
+  const uninstall = await runHookCli(["uninstall"], fakeGit);
+  assertEquals(uninstall, { exitCode: 0, message: "removed" });
+  assertEquals(calls.at(-1), [
+    "config",
+    "remove-section",
+    "--local",
+    "hook.light-fp",
+  ]);
+});
+
+Deno.test("hook CLI: valueless entry does not match explicit empty value", async () => {
+  const fakeGit: RunGit = (args) => {
+    if (args[0] === "rev-parse") {
+      return Promise.resolve({ code: 0, stdout: "/repo\n", stderr: "" });
+    }
+    if (args[0] === "--version") {
+      return Promise.resolve({
+        code: 0,
+        stdout: "git version 2.55.0\n",
+        stderr: "",
+      });
+    }
+    if (args[0] === "config" && args.includes("--get-regexp")) {
+      return Promise.resolve({
+        code: 0,
+        stdout: args.includes("--show-scope")
+          ? "local\0hook.light-fp.enabled\n\0"
+          : "hook.light-fp.enabled\0",
+        stderr: "",
+      });
+    }
+    return Promise.resolve({ code: 99, stdout: "", stderr: "unexpected" });
+  };
+
+  const result = await runHookCli(["status"], fakeGit);
+  assertEquals(result, {
+    exitCode: 1,
+    message: "inconsistent Git configuration response",
+  });
+});
+
+Deno.test("hook CLI: malformed empty-key config entries fail to read", async () => {
+  for (const raw of ["\0", "\nvalue\0"]) {
+    const fakeGit: RunGit = (args) => {
+      if (args[0] === "rev-parse") {
+        return Promise.resolve({ code: 0, stdout: "/repo\n", stderr: "" });
+      }
+      if (args[0] === "--version") {
+        return Promise.resolve({
+          code: 0,
+          stdout: "git version 2.55.0\n",
+          stderr: "",
+        });
+      }
+      if (args[0] === "config" && args.includes("--get-regexp")) {
+        return Promise.resolve({
+          code: 0,
+          stdout: args.includes("--show-scope") ? `local\0${raw}` : raw,
+          stderr: "",
+        });
+      }
+      return Promise.resolve({ code: 99, stdout: "", stderr: "unexpected" });
+    };
+
+    const result = await runHookCli(["status"], fakeGit);
+    assertEquals(result, {
+      exitCode: 1,
+      message: "failed to read hook configuration",
+    });
+  }
+});
+
 Deno.test("hook CLI: outside a repository fails without config mutation", async () => {
   const directory = await Deno.makeTempDir({ prefix: "light-fp-outside-" });
   try {
