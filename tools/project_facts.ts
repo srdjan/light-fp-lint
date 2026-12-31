@@ -16,7 +16,8 @@ export type ImportTarget =
 export type ImportEdge = {
   readonly from: string;
   readonly specifier: string;
-  readonly kind: "value" | "type" | "inline-type";
+  /** `data` loads a file as JSON, text, or bytes, and runs no code. */
+  readonly kind: "value" | "type" | "inline-type" | "data";
   readonly dynamic: boolean;
   readonly to: ImportTarget;
 };
@@ -128,9 +129,11 @@ function specifierText(node: Deno.lint.Node): string | undefined {
 
 function declarationKind(
   kind: "type" | "value",
-  specifierKinds: readonly ("type" | "value")[],
+  attributes: readonly Deno.lint.ImportAttribute[],
+  specifierKinds: readonly ("type" | "value")[] = [],
 ): ImportEdge["kind"] {
   if (kind === "type") return "type";
+  if (attributes.length > 0) return "data";
   return specifierKinds.length > 0 &&
       specifierKinds.every((it) => it === "type")
     ? "inline-type"
@@ -166,15 +169,24 @@ function parseSource(root: string, path: string, text: string) {
                 const kinds = node.specifiers.map((it) =>
                   it.type === "ImportSpecifier" ? it.importKind : "value"
                 );
-                add(node.source, declarationKind(node.importKind, kinds));
+                add(
+                  node.source,
+                  declarationKind(node.importKind, node.attributes, kinds),
+                );
               },
               ExportNamedDeclaration(node) {
                 if (!node.source) return;
                 const kinds = node.specifiers.map((it) => it.exportKind);
-                add(node.source, declarationKind(node.exportKind, kinds));
+                add(
+                  node.source,
+                  declarationKind(node.exportKind, node.attributes, kinds),
+                );
               },
               ExportAllDeclaration(node) {
-                add(node.source, node.exportKind);
+                add(
+                  node.source,
+                  declarationKind(node.exportKind, node.attributes),
+                );
               },
               ImportExpression(node) {
                 add(node.source, "value", true);
