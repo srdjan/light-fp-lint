@@ -163,26 +163,28 @@ compiler reject a newly unhandled variant.
 This repository runs the following checks with an explicit config for each
 scope. The example inventory records intentional violations separately.
 
-| Task                            | Scope and check                                                                                                                             |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deno task check:coverage`      | Classify source and example files. Reject blanket Light FP ignores. Run CLI lint on the positive example inventory.                         |
-| `deno task check:strict`        | Type-check the same positive example files with `examples/deno.json`.                                                                       |
-| `deno task check:project-graph` | Run coverage, then resolve example runtime imports. Report edges from domain or prelude modules to adapters or unapproved external modules. |
+| Task                            | Scope and check                                                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task check:coverage`      | Classify source and example files. Reject blanket Light FP ignores. Run CLI lint on the positive example inventory.                                       |
+| `deno task check:strict`        | Type-check the same positive example files with `examples/deno.json`.                                                                                     |
+| `deno task check:project-graph` | Run coverage, test the project facts, then check example runtime imports. Report edges from domain or prelude modules to adapters or unapproved packages. |
 
 The checkout pre-commit hook runs full staged CI, including coverage and the
 strict example profile. The installed Git hook and Codex Stop hook run lint. Run
 the graph task explicitly when changing dependency boundaries.
 
-For another Deno project, use `tools/project_inventory.ts` and
-`tools/project_graph_test.ts` as working references. Set the roots in
-`projectFiles` from the filesystem and a declared inventory. Give `checkGraph`
-the directory that contains `deno.json` and an allowlist of exact external
-runtime identities. Adjust the config path for a project that uses a different
-filename. The resolver uses the project's frozen lockfile policy. Keep this in a
-`deno test` task so the source-layer checks can use `Deno.lint.runPlugin`.
-Measure the check on the intended scope before enabling it in CI. The graph
-follows declared runtime dependencies. Callback effects and trusted package
-behavior require separate evidence.
+For another Deno project, use `tools/project_facts.ts` and
+`tools/project_graph_test.ts` as working references. Give `readProject` the
+directory that contains `deno.json` or `deno.jsonc`, and the source files or
+directories. It returns the layer of each file and the target of each import.
+Write your policy as a function over this result, with an allowlist of package
+names such as `node:path` or `npm:ts-pattern`.
+
+The resolver uses the project's frozen lockfile policy. Call `readProject` from
+a `deno test` task, because it uses `Deno.lint.runPlugin`. Measure the check on
+the intended scope before you enable it in CI. The check follows declared
+imports. Callback effects and trusted package behavior require separate
+evidence.
 
 The repository example in `examples/src/domain/managed_effect.good.ts` shows how
 to use these checks together. `parseSignup` validates `unknown` input and copies

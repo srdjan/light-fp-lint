@@ -70,13 +70,13 @@ export function sourceFilesUnder(
    is its real path. `path` and `from` are POSIX paths relative to it.
 2. An entry of `sources` is a file or a directory, relative to `root`. A
    directory gives each source file below it. The extensions are those of
-   `tools/project_inventory.ts`. The walk skips `node_modules` and each
-   directory whose name starts with a dot. Files are sorted and occur once.
-3. The result is `Err` when an entry of `sources` does not exist, or matches no
-   source file, or when the walk finds a symbolic link. It is also `Err` when a
-   file does not parse, when `deno info` fails, or when its report has an
-   unknown shape. The text names the entry or the file. One `Err` can hold
-   several file names.
+   `tools/project_inventory.ts`. The walk skips `node_modules`. Files are sorted
+   and occur once.
+3. The result is `Err` when `sources` is empty, when an entry does not exist or
+   matches no source file, or when the walk finds a symbolic link. It is also
+   `Err` when a file does not parse, when `deno info` fails, or when its report
+   has an unknown shape. The text names the entry or the file. One `Err` can
+   hold several file names.
 4. The syntax tree gives the edges, in source order, one for each occurrence.
    `Deno.lint.runPlugin` reads it. The forms are `ImportDeclaration`,
    `ExportNamedDeclaration` with a source, `ExportAllDeclaration`,
@@ -178,9 +178,10 @@ Owner: main session. The scripts stay in `demos/semguard-direction/`.
 2. **`preferans`, `metadoor`, and `nextreg-demo`, comparison.** Compare the
    edges of F1 with the edges that the project's own import reader finds.
    Explain each difference.
-3. **`bassmate`, new rules.** It has no import checker. Read its written
-   architecture rules, write them as functions over F1, and report each broken
-   rule.
+3. **`bassmate`, rule table.** Its Deno lint plugin has a table of 21 import
+   patterns. Apply that table to the edges of F1, and compare the verdicts on
+   one planted import for each pattern. The plugin leaves import cycles to
+   review, so also report the cycles.
 4. Record files, edges, targets by tag, and time for each project.
 
 ## U4. E1 in `tools/`

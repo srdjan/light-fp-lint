@@ -149,6 +149,7 @@ Deno.test("gate integrity: project coverage and strict CLI in a tree without Git
       const path of [
         runner,
         "tools/project_inventory.ts",
+        "tools/project_facts.ts",
         "tests/example_expectations.ts",
         "src/layer.ts",
         "src/rules/require_ignore_reason.ts",

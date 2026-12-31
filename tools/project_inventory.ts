@@ -3,18 +3,12 @@ import { join, relative, resolve } from "node:path";
 import { type Layer, layerOf, readPragma, toPosix } from "../src/layer.ts";
 import { requireIgnoreReason } from "../src/rules/require_ignore_reason.ts";
 import { expectedExampleDiagnostics } from "../tests/example_expectations.ts";
+import { sourceFilesUnder } from "./project_facts.ts";
 
-const sourceExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-
-async function filesUnder(directory: string): Promise<string[]> {
-  const files: string[] = [];
-  for await (const entry of Deno.readDir(directory)) {
-    const path = join(directory, entry.name);
-    if (entry.isSymlink) throw new Error(`Unexpected symbolic link: ${path}`);
-    if (entry.isDirectory) files.push(...await filesUnder(path));
-    else if (entry.isFile && sourceExtension.test(entry.name)) files.push(path);
-  }
-  return files;
+async function filesUnder(directory: string): Promise<readonly string[]> {
+  const files = await sourceFilesUnder(directory);
+  if (files._tag === "Err") throw new Error(files.error);
+  return files.value;
 }
 
 export async function projectFiles(root: string): Promise<{
